@@ -257,9 +257,14 @@ class ElasticTimingAudioWorkletProcessor extends AudioWorkletProcessor {
 			})
 		}
 		
-		// Process timing ticks
-		if (this.isRunning && currentTime >= this.nextInterval) {
-			this.onTick(compensatedGap)
+		// Process timing ticks without accumulating render-quantum rounding drift
+		if (this.isRunning && this.gap > 0 && currentTime >= this.nextInterval) {
+			if (currentTime - this.nextInterval > compensatedGap * 4) {
+				this.nextInterval = currentTime
+			}
+			while (this.isRunning && currentTime >= this.nextInterval) {
+				this.onTick(compensatedGap)
+			}
 		}
 		
 		return true
@@ -271,7 +276,7 @@ class ElasticTimingAudioWorkletProcessor extends AudioWorkletProcessor {
 	onTick(compensatedGap = this.gap) {
 		const scheduledContextTimeSeconds = this.nextInterval
 		this.intervals++
-		this.nextInterval = currentTime + compensatedGap
+		this.nextInterval += compensatedGap
 		
 		// Signal worker for new timestamp
 		if (this.#hrBuffer) {

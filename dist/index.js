@@ -871,7 +871,6 @@ var Timer = class {
 			const createWorklet = type === "elastic-audio-worklet" ? (await import("./elastic-timing.audioworklet.js")).createElasticTimingWorklet : (await import("./timing.audioworklet.js")).createTimingWorklet;
 			if (!audioContext) throw new Error("AudioContext is required for AudioWorklet");
 			this.timingWorkHandler = await createWorklet(audioContext);
-			this.timingWorkHandler = await createWorklet(audioContext);
 			this.isCompatible = true;
 			if (wasRunning) await this.startTimer(this.callback);
 			return this.timingWorkHandler;
@@ -1434,7 +1433,7 @@ var AudioTimer = class extends Timer {
 		return await super.startTimer(callback, options);
 	}
 };
-// \0@oxc-project+runtime@0.156.0/helpers/esm/classPrivateMethodInitSpec.js
+// \0@oxc-project+runtime@0.160.0/helpers/esm/classPrivateMethodInitSpec.js
 function _classPrivateMethodInitSpec(e, a) {
 	_checkPrivateRedeclaration(e, a), a.add(e);
 }

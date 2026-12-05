@@ -773,7 +773,6 @@ export default class Timer {
             }
 
             this.timingWorkHandler = await createWorklet(audioContext)
-            this.timingWorkHandler = await createWorklet(audioContext)
             this.isCompatible = true
 
             // console.error(type, "timer.audioworklet", {module, audioContext}, this.timingWorker ) 

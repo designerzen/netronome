@@ -128,9 +128,15 @@ class TimingAudioWorkletProcessor extends AudioWorkletProcessor {
 			compensatedGap = Math.max(this.gap - dampedDrift, 0.001)
 		}
 
-		if (this.isRunning && currentTime >= this.nextInterval )
+		if (this.isRunning && this.gap > 0 && currentTime >= this.nextInterval)
 		{
-			this.onTick(compensatedGap)
+			// Re-anchor after a long stall (e.g. suspended context) instead of bursting ticks
+			if (currentTime - this.nextInterval > compensatedGap * 4) {
+				this.nextInterval = currentTime
+			}
+			while (this.isRunning && currentTime >= this.nextInterval) {
+				this.onTick(compensatedGap)
+			}
 		}
 		
 		// check to see the time has elapsed
@@ -143,7 +149,7 @@ class TimingAudioWorkletProcessor extends AudioWorkletProcessor {
 	onTick(compensatedGap = this.gap) {
 		const scheduledContextTimeSeconds = this.nextInterval
 		this.intervals++
-		this.nextInterval = currentTime + compensatedGap
+		this.nextInterval += compensatedGap
 		this.postTick(scheduledContextTimeSeconds)
 	}
 
