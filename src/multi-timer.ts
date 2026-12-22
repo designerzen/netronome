@@ -132,6 +132,7 @@ export class MultiTimerManager {
     }
 
     private notifyListeners(): void {
+        if (!this.listeners.length) return
         const allData = this.getAllData()
         this.listeners.forEach(listener => listener(allData))
     }

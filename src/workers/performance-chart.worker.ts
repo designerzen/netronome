@@ -37,16 +37,8 @@ type WorkerMessage =
     }
 
 type Panel = { top: number; height: number; width: number }
-type TimerMetrics = {
-    currentErrorMs: number
-    avgErrorMs: number
-    p95ErrorMs: number
-    currentJitterMs: number
-    avgJitterMs: number
-}
-
-const padding = { top: 24, right: 220, bottom: 34, left: 64 }
-const panelGap = 26
+const padding = { top: 20, right: 8, bottom: 6, left: 52 }
+const panelGap = 34
 
 let displayCanvas: OffscreenCanvas | null = null
 let displayCtx: OffscreenCanvasRenderingContext2D | null = null
@@ -75,7 +67,7 @@ const setCanvasSize = (width: number, height: number, nextDpr: number) => {
 
 const getPanels = (width: number, height: number): { error: Panel; jitter: Panel } => {
     const chartHeight = height - padding.top - padding.bottom
-    const panelHeight = Math.max((chartHeight - panelGap) / 2, 60)
+    const panelHeight = Math.max((chartHeight - panelGap) / 2, 30)
     const chartWidth = width - padding.left - padding.right
 
     return {
@@ -116,24 +108,7 @@ const getScaleMax = (payload: RenderPayload, metric: 'error' | 'jitter'): number
     const baseline = sorted[percentileIndex] || 0
     const floor = metric === 'error' ? 5 : 2
 
-    return Math.max(floor, baseline * 1.2, sorted[sorted.length - 1]! * 0.75)
-}
-
-const summarizeTimer = (data: ChartDataPoint[]): TimerMetrics => {
-    const errors = getMetricSeries(data, 'error')
-    const jitters = getMetricSeries(data, 'jitter')
-    const avgErrorMs = errors.reduce((sum, value) => sum + value, 0) / Math.max(errors.length, 1)
-    const avgJitterMs = jitters.reduce((sum, value) => sum + value, 0) / Math.max(jitters.length, 1)
-    const sortedErrors = [...errors].sort((a, b) => a - b)
-    const p95Index = Math.min(sortedErrors.length - 1, Math.floor(sortedErrors.length * 0.95))
-
-    return {
-        currentErrorMs: errors[errors.length - 1] || 0,
-        avgErrorMs,
-        p95ErrorMs: sortedErrors[p95Index] || 0,
-        currentJitterMs: jitters[jitters.length - 1] || 0,
-        avgJitterMs
-    }
+    return Math.max(floor, baseline * 1.2, sorted[sorted.length - 1]!)
 }
 
 const drawPanelAxes = (
@@ -150,10 +125,10 @@ const drawPanelAxes = (
 
     ctx.strokeStyle = gridColor
     ctx.fillStyle = textColor
-    ctx.font = '12px monospace'
+    ctx.font = '10px monospace'
     ctx.lineWidth = 1
 
-    const ySteps = 5
+    const ySteps = 2
     for (let i = 0; i <= ySteps; i++) {
         const y = panel.top + panel.height * (1 - i / ySteps)
         const value = (scaleMax * i) / ySteps
@@ -167,25 +142,10 @@ const drawPanelAxes = (
     }
     ctx.stroke(gridPath)
 
-    const axisPath = new Path2D()
-    axisPath.moveTo(padding.left, bottom)
-    axisPath.lineTo(width - padding.right, bottom)
-    axisPath.moveTo(padding.left, panel.top)
-    axisPath.lineTo(padding.left, bottom)
-
-    ctx.strokeStyle = textColor
-    ctx.lineWidth = 2
-    ctx.stroke(axisPath)
-
-    ctx.font = 'bold 14px monospace'
+    ctx.font = '12px system-ui'
     ctx.textAlign = 'left'
     ctx.textBaseline = 'bottom'
     ctx.fillText(title, padding.left, panel.top - 6)
-
-    ctx.font = '11px monospace'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'top'
-    ctx.fillText('Recent ticks', padding.left + panel.width / 2, bottom + 8)
 }
 
 const drawTimerSeries = (
@@ -238,54 +198,6 @@ const drawTimerSeries = (
     ctx.fill(marker)
 }
 
-const drawLegend = (
-    ctx: OffscreenCanvasRenderingContext2D,
-    payload: RenderPayload,
-    width: number,
-    textColor: string
-) => {
-    const ids = Object.keys(payload)
-    if (ids.length === 0) {
-        return
-    }
-
-    let legendY = 14
-    const legendX = width - padding.right + 20
-
-    ctx.font = 'bold 12px monospace'
-    ctx.fillStyle = textColor
-    ctx.textAlign = 'left'
-    ctx.textBaseline = 'top'
-    ctx.fillText('Useful metrics', legendX, legendY)
-    legendY += 20
-    ctx.font = '11px monospace'
-
-    for (const id of ids) {
-        const timerData = payload[id] || []
-        if (timerData.length === 0) {
-            continue
-        }
-
-        const color = timerData[timerData.length - 1]!.color
-        const metrics = summarizeTimer(timerData)
-
-        ctx.fillStyle = color
-        ctx.fillRect(legendX, legendY, 12, 12)
-
-        ctx.fillStyle = textColor
-        ctx.fillText(id, legendX + 18, legendY)
-        legendY += 14
-        ctx.fillText(`err now ${metrics.currentErrorMs.toFixed(2)}ms`, legendX + 18, legendY)
-        legendY += 14
-        ctx.fillText(`err avg ${metrics.avgErrorMs.toFixed(2)}ms`, legendX + 18, legendY)
-        legendY += 14
-        ctx.fillText(`jit avg ${metrics.avgJitterMs.toFixed(2)}ms`, legendX + 18, legendY)
-        legendY += 14
-        ctx.fillText(`err p95 ${metrics.p95ErrorMs.toFixed(2)}ms`, legendX + 18, legendY)
-        legendY += 20
-    }
-}
-
 const render = (payload: RenderPayload, isDark: boolean) => {
     if (!displayCtx || !bufferCtx || !displayCanvas || !bufferCanvas) {
         return
@@ -293,9 +205,8 @@ const render = (payload: RenderPayload, isDark: boolean) => {
 
     const width = cssWidth
     const height = cssHeight
-    const textColor = isDark ? '#e0e0e0' : '#333333'
-    const gridColor = isDark ? '#444444' : '#cccccc'
-    const bgColor = isDark ? '#1e1e1e' : '#ffffff'
+    const textColor = '#b5c0ca'
+    const gridColor = '#ffffff24'
     const panels = getPanels(width, height)
     const errorScale = getScaleMax(payload, 'error')
     const jitterScale = getScaleMax(payload, 'jitter')
@@ -303,11 +214,9 @@ const render = (payload: RenderPayload, isDark: boolean) => {
     bufferCtx.save()
     bufferCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
     bufferCtx.clearRect(0, 0, width, height)
-    bufferCtx.fillStyle = bgColor
-    bufferCtx.fillRect(0, 0, width, height)
 
-    drawPanelAxes(bufferCtx, width, panels.error, 'Timing Error vs Expected', errorScale, textColor, gridColor)
-    drawPanelAxes(bufferCtx, width, panels.jitter, 'Tick-to-Tick Jitter', jitterScale, textColor, gridColor)
+    drawPanelAxes(bufferCtx, width, panels.error, 'Timing error', errorScale, textColor, gridColor)
+    drawPanelAxes(bufferCtx, width, panels.jitter, 'Tick-to-tick jitter', jitterScale, textColor, gridColor)
 
     for (const timerData of Object.values(payload)) {
         if (timerData.length === 0) {
@@ -318,7 +227,6 @@ const render = (payload: RenderPayload, isDark: boolean) => {
         drawTimerSeries(bufferCtx, timerData, panels.jitter, jitterScale, color, 'jitter')
     }
 
-    drawLegend(bufferCtx, payload, width, textColor)
     bufferCtx.restore()
 
     displayCtx.clearRect(0, 0, displayCanvas.width, displayCanvas.height)

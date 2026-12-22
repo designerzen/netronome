@@ -7,14 +7,14 @@ test.describe('Worker Type Behavior', () => {
   const workerTypes = [
     { name: 'audio-context', label: 'Audio Context Worker' },
     { name: 'audio-worklet', label: 'Audio Worklet' },
-    { name: 'elastic-audio-worklet', label: 'Elastic Audio Worklet (SharedArrayBuffer)' },
+    { name: 'elastic-audio-worklet', label: 'Elastic Audio Worklet' },
     { name: 'rolling', label: 'Rolling Worker' },
     { name: 'set-interval', label: 'SetInterval Worker' },
     { name: 'set-timeout', label: 'SetTimeout Worker' },
   ]
 
   test('worker select should list all supported worker types', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('./')
 
     const options = await page.locator('#new-timer-worker option').evaluateAll((nodes) =>
       nodes.map((node) => ({
@@ -30,7 +30,7 @@ test.describe('Worker Type Behavior', () => {
     test(`${workerType.label} worker should start and stop cleanly`, async ({
       page,
     }) => {
-      await page.goto('/')
+      await page.goto('./')
 
       const nameInput = page.locator('#new-timer-name')
       await nameInput.fill(`${workerType.label} Timer`)
@@ -68,7 +68,7 @@ test.describe('Worker Type Behavior', () => {
     test(`${workerType.label} worker with accurate mode should track metrics`, async ({
       page,
     }) => {
-      await page.goto('/')
+      await page.goto('./')
 
       const nameInput = page.locator('#new-timer-name')
       await nameInput.fill(`${workerType.label} Accurate`)
@@ -108,7 +108,7 @@ test.describe('Worker Type Behavior', () => {
   test('should compare timing consistency across worker types', async ({
     page,
   }) => {
-    await page.goto('/')
+    await page.goto('./')
 
     const metrics: Record<string, { lag: string; drift: string }> = {}
 

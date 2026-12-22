@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 
 test.describe('Timer Basic Functionality', () => {
   test('should create and start a timer', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('./')
 
     // Set timer name
     const nameInput = page.locator('#new-timer-name')
@@ -23,7 +23,7 @@ test.describe('Timer Basic Functionality', () => {
   })
 
   test('should start and stop timer', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('./')
 
     // Create timer
     const nameInput = page.locator('#new-timer-name')
@@ -46,7 +46,7 @@ test.describe('Timer Basic Functionality', () => {
   })
 
   test('should remove timer', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('./')
 
     // Create timer
     const nameInput = page.locator('#new-timer-name')
@@ -64,7 +64,7 @@ test.describe('Timer Basic Functionality', () => {
   })
 
   test('should sync BPM input and slider', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('./')
 
     const bpmInput = page.locator('#new-timer-bpm')
     const bpmSlider = page.locator('#new-timer-bpm-slider')

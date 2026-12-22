@@ -80,7 +80,7 @@
     "test": "vitest",
     "test:ui": "vitest --ui",
     "test:coverage": "vitest --coverage",
-    "test:timing": "playwright test timing-lab.spec.ts",
+    "test:timing": "playwright test timing-lab.spec.ts demo.spec.ts",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:debug": "playwright test --debug",

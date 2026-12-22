@@ -1,0 +1,23 @@
+.intro { margin: -12px 0 0; font-size: 15px }
+#settings, .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); gap: 16px }
+#bench .actions { margin-block: 22px 10px }
+#status { margin-left: auto; font-size: 14px; color: var(--muted) }
+progress { width: 100%; height: 6px; accent-color: var(--accent-cool) }
+caption, figcaption { text-align: left; font-weight: 650; font-size: 17px; margin-block: 6px 10px }
+tr.selected { background: var(--soft) }
+tr.selected td:first-child { color: var(--active); font-weight: 650 }
+.method { margin-top: 16px; font-size: 14px }
+.focus { display: flex; align-items: center; flex-wrap: wrap; gap: 12px }
+.focus select { width: auto; max-width: 100% }
+.charts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); margin-block: 20px 12px }
+figure { min-width: 0 }
+figure canvas { width: 100%; height: auto; border-radius: 12px; background: var(--soft) }
+figure small { display: block; font-size: 14px; font-weight: 400; margin-top: 4px }
+figure b { color: var(--accent-cool) }
+figure em { color: var(--accent) }
+@media (max-width: 520px) {
+    #settings { grid-template-columns: repeat(2, minmax(0,1fr)) }
+    #settings label { font-size: 13px; align-content: end }
+    #settings select, #settings input { font-size: 14px; padding-inline: 6px }
+    #status { margin-left: 0 }
+}

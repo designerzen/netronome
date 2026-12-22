@@ -1,135 +1,80 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-
 <head>
-  <meta charset="UTF-8" />
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Netronome - Rock Solid Timing</title>
-  <link rel="stylesheet" href="/index.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Timer studio · Netronome</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="./demo/style.css">
 </head>
-
-<body>
-  <button class="theme-toggle" id="theme-toggle">🌙 Dark</button>
+<body data-page="studio">
+  <header id="site-header"></header>
   <main>
-    <header class="header">
-      <svg class="logo" width="100%" height="100%" viewBox="0 0 4267 4267" version="1.1"
-        xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve"
-        xmlns:serif="http://www.serif.com/"
-        style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2;">
-        <g transform="matrix(4.84171,0,0,4.84171,-343.783,21.3232)">
-          <path
-            fill="currentColor"
-            d="M496.436,776L104.603,776C104.603,776 498.908,91.454 500,92.406L499.793,323.733C503.643,323.545 507.517,323.45 511.413,323.45C515.566,323.45 519.693,323.558 523.793,323.771L524,92.837L918.636,776L526.804,776C521.784,776.321 516.721,776.483 511.62,776.483C506.519,776.483 501.456,776.321 496.436,776ZM499.62,323.844C384.942,330.082 293.743,425.172 293.743,541.395C293.743,661.645 391.371,759.272 511.62,759.272C631.869,759.272 729.497,661.645 729.497,541.395C729.497,425.172 638.298,330.082 523.62,323.844L523.62,514.583C534.172,519.207 541.54,529.745 541.54,542.004C541.54,558.533 528.151,571.919 511.625,571.919C495.098,571.919 481.7,558.533 481.7,542.004C481.7,529.748 489.07,519.212 499.62,514.586L499.62,323.844ZM523.62,56.862C523.62,63.489 518.246,68.863 511.619,68.863C504.994,68.863 499.62,63.489 499.62,56.862C499.62,50.236 504.994,44.863 511.619,44.863C518.246,44.863 523.62,50.236 523.62,56.862Z" />
-        </g>
-      </svg>
-
-      <div class="header-text">
-        <h1>Netronome</h1>
-        <p class="subtitle">Rock solid JavaScript timing experiments</p>
-        <a class="lab-link" href="./lab.html">Compare backends in the timing lab →</a>
-      </div>
-    </header>
-
-    <!-- Shared Performance Chart (Top) -->
-    <section class="panel">
-      <h2 class="panel-title">Performance Monitor</h2>
-      <div class="chart-container">
-        <canvas id="multi-timer-chart"></canvas>
-      </div>
-    </section>
-
-    <!-- Timer Creation Panel -->
-    <section class="panel">
-      <h2 class="panel-title">Create Timer</h2>
-      <form class="timer-creation-form">
-        <fieldset>
-          <legend class="sr-only">Timer Settings</legend>
-          <div class="timer-creation-row">
-            <div class="form-group">
-              <label for="new-timer-name">Timer Name</label>
-              <input id="new-timer-name" type="text" placeholder="e.g., Kick Drum, Snare..." />
-            </div>
+    <div class="page-title">
+      <h1>Timer studio</h1>
+      <button id="open-sync" type="button" class="secondary"><span data-icon="sync"></span>Sync devices</button>
+    </div>
+    <div class="studio-layout">
+      <form class="panel composer" id="composer">
+        <h2><span data-icon="sliders"></span>New timer</h2>
+        <div class="tempo">
+          <div class="row">
+            <label for="new-timer-bpm">Tempo</label>
+            <button type="button" id="tap" class="small"><span data-icon="tap"></span>Tap tempo</button>
           </div>
-
-          <div class="timer-creation-row">
-            <div class="form-group">
-              <label for="new-timer-bpm">Tempo (BPM)</label>
-              <input id="new-timer-bpm" type="number" value="120" min="20" max="300" />
-            </div>
-
-            <div class="form-group">
-              <label for="new-timer-bpm-slider">BPM Slider</label>
-              <input id="new-timer-bpm-slider" type="range" value="120" min="20" max="300" step="1" />
-            </div>
+          <div class="stepper">
+            <button type="button" id="slower" aria-label="Decrease tempo">−</button>
+            <div class="readout"><input id="new-timer-bpm" type="number" value="120" min="20" max="300" required><span>BPM</span></div>
+            <button type="button" id="faster" aria-label="Increase tempo">+</button>
           </div>
-
-          <div class="timer-creation-row">
-            <div class="form-group">
-              <label for="new-timer-swing">Swing <span id="new-timer-swing-value">0%</span></label>
-              <input id="new-timer-swing" type="range" value="0" min="0" max="1" step="0.01" />
-            </div>
-          </div>
-
-          <div class="timer-creation-row">
-            <div class="form-group">
-              <label for="new-timer-worker">Worker Type</label>
-              <select id="new-timer-worker">
-                <option value="audio-context">Audio Context Worker</option>
-                <option value="audio-worklet">Audio Worklet</option>
-                <option value="elastic-audio-worklet" selected>Elastic Audio Worklet (SharedArrayBuffer)</option>
-                <option value="rolling">Rolling Worker</option>
-                <option value="set-interval">SetInterval Worker</option>
-                <option value="set-timeout">SetTimeout Worker</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="timer-creation-row">
-            <label for="new-timer-accurate">
-              <input id="new-timer-accurate" type="checkbox" />
-              Accurate Mode (drift compensation)
-            </label>
-            <label for="new-timer-tick-audio">
-              <input id="new-timer-tick-audio" type="checkbox" />
-              Tick Audio
-            </label>
-            <label for="new-timer-metronome">
-              <input id="new-timer-metronome" type="checkbox" />
-              Metronome Sound
-            </label>
-            <label for="new-timer-cpu-stress">
-              <input id="new-timer-cpu-stress" type="checkbox" />
-              CPU Stress Test
-            </label>
-            <label for="new-timer-midi">
-              <input id="new-timer-midi" type="checkbox" />
-              MIDI Transport Clock Connect
-            </label>
-          </div>
-
-          <div class="button-group">
-            <button id="create-timer" type="button">+ Create Timer</button>
-          </div>
-        </fieldset>
+          <input id="new-timer-bpm-slider" type="range" min="20" max="300" value="120" aria-label="Tempo slider">
+          <div class="scale"><span>20</span><span>300</span></div>
+        </div>
+        <div>
+          <label for="new-timer-swing" class="row">Swing <output id="new-timer-swing-value">0%</output></label>
+          <input id="new-timer-swing" type="range" value="0" min="0" max="1" step="0.01">
+        </div>
+        <label>Timer name<input id="new-timer-name" maxlength="64" placeholder="Timer 1" autocomplete="off"></label>
+        <label>Timing engine<select id="new-timer-worker"></select></label>
+        <div class="options">
+          <label><input id="new-timer-metronome" type="checkbox">Metronome sound</label>
+          <label><input id="new-timer-accurate" type="checkbox">Drift compensation</label>
+        </div>
+        <button id="create-timer" class="primary" type="submit"><span data-icon="plus"></span>Create timer</button>
       </form>
-    </section>
-
-    <section class="panel">
-      <h2 class="panel-title">WebRTC Sync</h2>
-      <form class="timer-creation-form">
+      <div class="stack">
+        <section id="monitor" class="monitor"></section>
+        <section class="panel rack">
+          <div class="row"><h2><span data-icon="timer"></span>Timers <span id="timer-count">0</span></h2>
+            <button type="button" id="start-all" class="small" hidden>Start all</button>
+          </div>
+          <div id="timers-list"></div>
+          <div id="timer-details-panel" hidden></div>
+        </section>
+        <div class="tools">
+          <label><input id="new-timer-tick-audio" type="checkbox">Tick audio</label>
+          <label><input id="new-timer-cpu-stress" type="checkbox">CPU stress test</label>
+          <label><input id="new-timer-midi" type="checkbox" title="Send the first running timer to connected MIDI outputs">MIDI clock out</label>
+        </div>
+      </div>
+    </div>
+    <p id="error" role="alert" hidden></p>
+    <div class="extras">
+      <details class="panel" id="sync">
+        <summary><span data-icon="sync"></span>Device sync <span class="muted">WebRTC</span></summary>
+        <form id="pairing">
         <fieldset>
           <legend class="sr-only">WebRTC Sync Controls</legend>
           <div class="timer-creation-row sync-grid">
-            <div class="form-group">
+            <div class="form-group" id="room-field">
               <label for="sync-room-id">Room ID</label>
               <input id="sync-room-id" type="text" value="studio-a" />
             </div>
             <div class="form-group">
-              <label for="sync-method">Pairing Method</label>
+              <label for="sync-method">Pairing method</label>
               <select id="sync-method">
                 <option value="server">Signaling Server</option>
-                <option value="qr" selected>QR / Bundle</option>
+                <option value="qr" selected>QR code or link</option>
               </select>
             </div>
           </div>
@@ -143,7 +88,7 @@
               </select>
             </div>
             <div class="form-group">
-              <label for="sync-timer-id">Timer To Sync</label>
+              <label for="sync-timer-id">Timer</label>
               <select id="sync-timer-id"></select>
             </div>
           </div>
@@ -175,33 +120,33 @@
               <button id="sync-stop-scan" type="button">Stop Camera Scan</button>
             </div>
 
-            <div class="sync-camera-panel">
+            <div class="sync-camera-panel" hidden>
               <video id="sync-camera-preview" autoplay muted playsinline></video>
             </div>
 
             <div class="timer-creation-row sync-grid">
               <div class="form-group">
-                <label for="sync-bundle-input">Paste Remote Bundle</label>
-                <textarea id="sync-bundle-input" rows="8" spellcheck="false"></textarea>
+                <label for="sync-bundle-input">Remote bundle or link</label>
+                <textarea id="sync-bundle-input" rows="3" spellcheck="false"></textarea>
               </div>
               <div class="form-group">
-                <label for="sync-local-bundle">Local Bundle / QR Payload</label>
-                <textarea id="sync-local-bundle" rows="8" readonly spellcheck="false"></textarea>
+                <label for="sync-local-bundle">Your bundle</label>
+                <textarea id="sync-local-bundle" rows="3" readonly spellcheck="false"></textarea>
               </div>
             </div>
 
             <div class="timer-creation-row">
               <div class="form-group">
-                <label for="sync-share-url">Share URL</label>
+                <label for="sync-share-url">Share link</label>
                 <input id="sync-share-url" type="text" readonly spellcheck="false" />
               </div>
             </div>
 
             <div class="button-group sync-button-group">
-              <button id="sync-copy-url" type="button">Copy Share URL</button>
+              <button id="sync-copy-url" type="button">Copy link</button>
             </div>
 
-            <div class="sync-qr-display">
+            <div class="sync-qr-display" hidden>
               <canvas id="sync-qr-canvas" width="256" height="256"></canvas>
             </div>
           </div>
@@ -217,53 +162,23 @@
               <div class="offset-scale"><i></i></div>
               <output id="peer-quality"></output>
             </div>
-            <details class="calibration">
-              <summary>Calibrate audio output</summary>
+
+            <p id="sync-status-text" role="status">Disconnected</p>
+            <p id="sync-status-detail">Create a timer, choose the leader or follower role, then connect to pair devices.</p>
+          </div>
+        </fieldset>
+      </form>
+
+      </details>
+      <details class="panel calibration">
+              <summary><span data-icon="speaker"></span>Calibrate audio output</summary>
               <p>Compare the clicks with a synced reference device. If this device sounds late, increase the extra delay compensation.</p>
               <label>Extra output delay (ms) <input type="number" id="extra-delay" min="0" max="300" step="1" value="0"></label>
               <button type="button" id="check-delay">Play four clicks</button>
               <p id="latency-info" role="status"></p>
             </details>
-            <p id="sync-status-text">Disconnected</p>
-            <p id="sync-status-detail">Use QR / Bundle on GitHub Pages, or switch to a signaling server if you have one.</p>
-          </div>
-        </fieldset>
-      </form>
-    </section>
-
-    <!-- Active Timers List -->
-    <section class="panel">
-      <h2 class="panel-title">Active Timers</h2>
-      <div id="timers-list" class="timers-list"></div>
-    </section>
-
-    <!-- Multi-Timer Expanded Details -->
-    <section id="timer-details-panel" class="timer-details-panel" hidden>
-      <div class="timer-details-content"></div>
-    </section>
-
-    <!-- Templates -->
-    <template id="timer-item-template">
-      <article class="timer-item" data-timer-id="">
-        <div class="timer-tick-feedback">
-          <div class="timer-tick-indicator"></div>
-          <div class="timer-tick-order"></div>
-        </div>
-        <div class="timer-color-indicator"></div>
-        <div class="timer-item-info">
-          <h3 class="timer-name"></h3>
-          <p class="timer-status"></p>
-          <span class="timer-type-badge"></span>
-        </div>
-        <div class="timer-item-controls">
-          <button class="timer-toggle"></button>
-          <button class="timer-remove">Remove</button>
-        </div>
-      </article>
-    </template>
+    </div>
   </main>
-
-  <script type="module" src="./tests/front-end.ts"></script>
+  <script type="module" src="./demo/studio.ts"></script>
 </body>
-
 </html>

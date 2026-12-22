@@ -58,7 +58,7 @@ export class MultiTimerChart {
 
         this.initWorker()
         this.resizeCanvas()
-        window.addEventListener('resize', () => this.scheduleResize())
+        new ResizeObserver(() => this.scheduleResize()).observe(this.canvas.parentElement!)
         window.addEventListener('colorscheme-change', () => this.scheduleFlush())
     }
 

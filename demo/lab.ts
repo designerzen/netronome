@@ -1,6 +1,8 @@
-import Timer from './timer'
-import { DEFAULT_TIMER_TYPE, TIMER_TYPE_OPTIONS, type TimerType } from './timer-types'
-import { PPQ_OPTIONS } from './ppq'
+import './shell'
+import './lab.css'
+import Timer from '../src/timer'
+import { DEFAULT_TIMER_TYPE, TIMER_TYPE_OPTIONS, type TimerType } from '../src/timer-types'
+import { PPQ_OPTIONS } from '../src/ppq'
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const value = (id: string) => Number(el<HTMLInputElement>(id).value)
@@ -123,6 +125,7 @@ function render() {
     }
 }
 focus.onchange = render
+window.addEventListener('colorscheme-change', render)
 stop.onclick = () => finish?.()
 save.onclick = () => {
     const results = series.map(s => ({ type: s.type, error: s.error, ...s.summary(), samples: s.samples }))

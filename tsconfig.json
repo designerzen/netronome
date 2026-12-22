@@ -8,7 +8,7 @@
     "declarationDir": "./lib",
     "sourceMap": true,
     "outDir": "./dist",
-    "rootDir": "./src",
+    "rootDir": ".",
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
@@ -22,7 +22,7 @@
     "typeRoots": ["./node_modules/@types"],
     "emitDeclarationOnly": false
   },
-  "include": ["src/**/*"],
+  "include": ["src/**/*", "demo/**/*"],
   "exclude": ["node_modules", "dist", "vitest.config.ts", "tests/**/*"],
   "viteCompile": true
 }

@@ -1,19 +1,17 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
+  <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Timing lab · Netronome</title>
-  <link rel="stylesheet" href="/index.css">
-  <link rel="stylesheet" href="/lab.css">
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="./demo/style.css">
 </head>
-<body>
-<main class="lab">
-  <a class="lab-link" href="./">← Netronome</a>
-  <header>
-    <h1>Timing lab</h1>
-    <p>Compare callback delivery on this device. Keep this tab visible throughout the run.</p>
-  </header>
+<body data-page="lab">
+  <header id="site-header"></header>
+  <main>
+    <div class="page-title"><h1>Timing lab</h1></div>
+    <p class="intro">Compare all six timing engines. Keep this tab visible during the run.</p>
   <section class="panel">
     <form id="bench">
       <fieldset id="settings">
@@ -23,9 +21,9 @@
         <label>Main thread<select id="load"><option value="0">Idle</option><option value="20">20 ms every 100 ms</option><option value="60">60 ms every 100 ms</option></select></label>
       </fieldset>
       <div class="actions">
-        <button id="run">Run comparison</button>
+        <button class="primary" id="run"><span data-icon="play"></span>Run comparison</button>
         <button id="end" type="button" disabled>Stop</button>
-        <button id="save" type="button" disabled>Export JSON</button>
+        <button id="save" type="button" disabled><span data-icon="download"></span>Export JSON</button>
         <output id="status" role="status">Ready</output>
       </div>
     </form>
@@ -33,14 +31,14 @@
     <div class="table-wrap">
       <table>
         <caption>Callback jitter in milliseconds</caption>
-        <thead><tr><th>Backend</th><th>Ticks</th><th>Missed</th><th>Repeated</th><th>P50</th><th>P95</th><th>P99</th><th>Drift (ms)</th></tr></thead>
+        <thead><tr><th>Engine</th><th>Ticks</th><th>Missed</th><th>Repeated</th><th>P50</th><th>P95</th><th>P99</th><th>Drift (ms)</th></tr></thead>
         <tbody></tbody>
       </table>
     </div>
-    <p class="note">Live percentiles and the histogram use the latest 4,096 intervals. Final results cover the whole run. Jitter is the absolute error in spacing between callbacks. Drift is the latest arrival time minus the ideal time from the first callback. Missed and repeated counts use tick sequence numbers.</p>
+    <details class="method"><summary>How to read the results</summary><p class="note">Live percentiles and the histogram use the latest 4,096 intervals. Final results cover the whole run. Jitter is the absolute error in spacing between callbacks. Drift is the latest arrival time minus the ideal time from the first callback. Missed and repeated counts use tick sequence numbers.</p></details>
   </section>
   <section class="panel">
-    <label class="focus">Inspect backend <select id="focus"></select></label>
+    <label class="focus">Inspect engine <select id="focus"></select></label>
     <div class="charts">
       <figure><figcaption>Jitter distribution <small>Share of intervals</small></figcaption><canvas id="hist" width="640" height="265" aria-label="Distribution of callback spacing errors"></canvas></figure>
       <figure><figcaption>Last 32 pulses <small><b>●</b> Expected &nbsp; <em>●</em> Received</small></figcaption><canvas id="trace" width="640" height="265" aria-label="Expected and received times in milliseconds"></canvas></figure>
@@ -48,6 +46,6 @@
     <p class="note">These measurements include message delivery and page load. Scheduled Web Audio playback can remain accurate while callbacks arrive late.</p>
   </section>
 </main>
-<script type="module" src="./src/lab.ts"></script>
+<script type="module" src="./demo/lab.ts"></script>
 </body>
 </html>

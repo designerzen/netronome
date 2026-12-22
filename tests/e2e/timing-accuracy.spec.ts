@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 
 test.describe('Timer Accuracy Tests', () => {
   test('standard mode should produce tick events', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('./')
 
     const ticksReceived: number[] = []
 
@@ -32,13 +32,11 @@ test.describe('Timer Accuracy Tests', () => {
     // Stop timer
     await startBtn.click()
 
-    // Check that timer is running (has stats)
-    const timerDetailsPanel = page.locator('#timer-details-panel')
-    await expect(timerDetailsPanel).toBeVisible()
+    await expect(page.locator('.timer-status')).toContainText(/[1-9]\d* ticks/)
   })
 
   test('accurate mode should improve timing consistency', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('./')
 
     // Create accurate timer
     const nameInput = page.locator('#new-timer-name')
@@ -66,14 +64,14 @@ test.describe('Timer Accuracy Tests', () => {
   test('different worker types should handle timing differently', async ({
     page,
   }) => {
-    await page.goto('/')
+    await page.goto('./')
 
     // Test AudioContext worker (default)
     const nameInput = page.locator('#new-timer-name')
     await nameInput.fill('AudioContext Timer')
 
     const workerSelect = page.locator('#new-timer-worker')
-    await workerSelect.selectOption('audiocontext')
+    await workerSelect.selectOption('audio-context')
 
     const createBtn = page.locator('#create-timer')
     await createBtn.click()
@@ -95,7 +93,7 @@ test.describe('Timer Accuracy Tests', () => {
   })
 
   test('should calculate drift and lag metrics', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('./')
 
     // Create timer
     const nameInput = page.locator('#new-timer-name')
@@ -123,7 +121,7 @@ test.describe('Timer Accuracy Tests', () => {
 
     // Check for stat cards (lag, drift, ticks)
     const statCards = page.locator('.timer-stat-value')
-    await expect(statCards).toHaveCount(3)
+    await expect(statCards).toHaveCount(4)
 
     // Get lag value (should be in milliseconds)
     const lagValue = await statCards.nth(0).textContent()
@@ -139,7 +137,7 @@ test.describe('Timer Accuracy Tests', () => {
   })
 
   test('metronome sound should play when enabled', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('./')
 
     // Set up listener to track if audio context was used
     let audioContextCreated = false
@@ -186,7 +184,7 @@ test.describe('Timer Accuracy Tests', () => {
   })
 
   test('CPU stress test should not affect timer accuracy', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('./')
 
     const nameInput = page.locator('#new-timer-name')
     await nameInput.fill('Stress Timer')
@@ -215,7 +213,7 @@ test.describe('Timer Accuracy Tests', () => {
   })
 
   test('synchronization offset should be calculated', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('./')
 
     const nameInput = page.locator('#new-timer-name')
     await nameInput.fill('Sync Timer')

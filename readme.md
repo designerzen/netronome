@@ -82,12 +82,16 @@ Peer estimates include offset, round trip and jitter in milliseconds, drift in p
 
 ## Timing lab
 
-Run `pnpm dev`, then follow **Compare backends in the timing lab**. Choose BPM, pulses per quarter, duration and a repeatable amount of main-thread load. The lab runs six timers together. It reports callback arrival jitter, drift relative to the first callback, sequence gaps and repetitions. Inspect the distribution and the latest 32 arrival times, or export the raw samples and summary as JSON. Callback delivery includes browser scheduling delays. For audio-grid precision use the deterministic processor tests.
+Run `pnpm dev` and choose **Timing lab** in the navigation. Choose BPM, pulses per quarter, duration and a repeatable amount of main-thread load. The lab runs six timers together. It reports callback arrival jitter, drift relative to the first callback, sequence gaps and repetitions. Inspect the distribution and the latest 32 arrival times, or export the raw samples and summary as JSON. Callback delivery includes browser scheduling delays. For audio-grid precision use the deterministic processor tests.
 
 Run `pnpm type-check`, `pnpm exec vitest run` and `pnpm build`. Install Chromium with `pnpm exec playwright install chromium` and run `pnpm test:timing` to exercise the built demo and package. CI runs these checks before deployment.
 
 ## Demo and development
 
-[Live demo](https://designerzen.github.io/netronome/). The manifest defines `dev`, `build`, `build:lib`, `preview`, `signal`, `cert`, `type-check`, lint and Vitest/Playwright scripts. There is no `dev:secure` script. AudioWorklet and capture-related browser capabilities depend on the deployment's secure context and platform.
+- [Studio](https://designerzen.github.io/netronome/) previews the tempo before playback. **Start now** creates and starts a timer. Select its name to edit settings or clear its measurements. Metronome sound plays on beats. Tick audio plays every pulse.
+- [Multi-timer](https://designerzen.github.io/netronome/multi-timer.html) opens with two stopped clocks at 120 and 90 BPM. Run them together, edit the tempo or stop a clock to change its engine.
+- [Timing lab](https://designerzen.github.io/netronome/lab.html) compares all six engines and exports the results.
+
+The demo code lives in [demo/](demo/). Use localhost or HTTPS for audio worklets and camera access. For WebRTC, expand **Device sync** and exchange QR codes or links. For local server pairing, run `pnpm signal` and use the same signalling URL and room on both devices. This in-memory server has no authentication and is intended for trusted development networks.
 
 See [test guide](tests/README.md), [integration tests](tests/integration/README.md) and [browser tests](tests/e2e/README.md). Source and tests, rather than old browser-version claims, are the reference for backend behavior.
