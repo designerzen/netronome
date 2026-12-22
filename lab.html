@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Timing lab · Netronome</title>
+  <link rel="stylesheet" href="/index.css">
+  <link rel="stylesheet" href="/lab.css">
+</head>
+<body>
+<main class="lab">
+  <a class="lab-link" href="./">← Netronome</a>
+  <header>
+    <h1>Timing lab</h1>
+    <p>Compare callback delivery on this device. Keep this tab visible throughout the run.</p>
+  </header>
+  <section class="panel">
+    <form id="bench">
+      <fieldset id="settings">
+        <label>Tempo (BPM)<input id="tempo" type="number" value="120" min="10" max="300" required></label>
+        <label>Pulses per quarter<select id="resolution"></select></label>
+        <label>Duration<select id="duration"><option value="5">5 seconds</option><option value="15" selected>15 seconds</option><option value="60">1 minute</option></select></label>
+        <label>Main thread<select id="load"><option value="0">Idle</option><option value="20">20 ms every 100 ms</option><option value="60">60 ms every 100 ms</option></select></label>
+      </fieldset>
+      <div class="actions">
+        <button id="run">Run comparison</button>
+        <button id="end" type="button" disabled>Stop</button>
+        <button id="save" type="button" disabled>Export JSON</button>
+        <output id="status" role="status">Ready</output>
+      </div>
+    </form>
+    <progress max="1" value="0" aria-label="Run progress"></progress>
+    <div class="table-wrap">
+      <table>
+        <caption>Callback jitter in milliseconds</caption>
+        <thead><tr><th>Backend</th><th>Ticks</th><th>Missed</th><th>Repeated</th><th>P50</th><th>P95</th><th>P99</th><th>Drift (ms)</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="note">Live percentiles and the histogram use the latest 4,096 intervals. Final results cover the whole run. Jitter is the absolute error in spacing between callbacks. Drift is the latest arrival time minus the ideal time from the first callback. Missed and repeated counts use tick sequence numbers.</p>
+  </section>
+  <section class="panel">
+    <label class="focus">Inspect backend <select id="focus"></select></label>
+    <div class="charts">
+      <figure><figcaption>Jitter distribution <small>Share of intervals</small></figcaption><canvas id="hist" width="640" height="265" aria-label="Distribution of callback spacing errors"></canvas></figure>
+      <figure><figcaption>Last 32 pulses <small><b>●</b> Expected &nbsp; <em>●</em> Received</small></figcaption><canvas id="trace" width="640" height="265" aria-label="Expected and received times in milliseconds"></canvas></figure>
+    </div>
+    <p class="note">These measurements include message delivery and page load. Scheduled Web Audio playback can remain accurate while callbacks arrive late.</p>
+  </section>
+</main>
+<script type="module" src="./src/lab.ts"></script>
+</body>
+</html>

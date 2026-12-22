@@ -1283,3 +1283,12 @@ tr:last-child td {
     grid-template-columns: 1fr;
   }
 }
+
+.lab-link { display:inline-block; margin-top:.5rem; color:var(--text); text-underline-offset:4px; font-weight:600 }
+.alignment, .calibration { margin: 1rem 0; font-variant-numeric:tabular-nums }
+.calibration summary { cursor:pointer; font-weight:600 }
+.calibration p { margin:.6rem 0 }
+.calibration input { width:6rem }
+.offset-scale { height:6px; background:var(--line-strong); position:relative; margin:1rem 0 }
+.offset-scale::before, .offset-scale i { content:""; position:absolute; top:-5px; height:16px; left:50%; width:2px; background:var(--text) }
+.offset-scale i { background:var(--accent); width:10px; border-radius:4px; transform:translateX(-50%) }

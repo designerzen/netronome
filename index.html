@@ -27,6 +27,7 @@
       <div class="header-text">
         <h1>Netronome</h1>
         <p class="subtitle">Rock solid JavaScript timing experiments</p>
+        <a class="lab-link" href="./lab.html">Compare backends in the timing lab →</a>
       </div>
     </header>
 
@@ -211,6 +212,18 @@
               <span id="sync-health-peer" class="sync-health-pill" data-state="idle">Peer Offline</span>
               <span id="sync-health-lock" class="sync-health-pill" data-state="idle">Clock Free</span>
             </div>
+            <div class="alignment" hidden id="alignment">
+              <strong>Peer clock offset</strong>
+              <div class="offset-scale"><i></i></div>
+              <output id="peer-quality"></output>
+            </div>
+            <details class="calibration">
+              <summary>Calibrate audio output</summary>
+              <p>Compare the clicks with a synced reference device. If this device sounds late, increase the extra delay compensation.</p>
+              <label>Extra output delay (ms) <input type="number" id="extra-delay" min="0" max="300" step="1" value="0"></label>
+              <button type="button" id="check-delay">Play four clicks</button>
+              <p id="latency-info" role="status"></p>
+            </details>
             <p id="sync-status-text">Disconnected</p>
             <p id="sync-status-detail">Use QR / Bundle on GitHub Pages, or switch to a signaling server if you have one.</p>
           </div>

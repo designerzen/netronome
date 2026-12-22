@@ -6,5 +6,5 @@ export interface NetworkScheduler {
     clear(): void;
     destroy(): void;
 }
-export declare function createNetworkAudioScheduler(timer: Timer, onTransport: (state: NetworkTransport) => void): Promise<NetworkScheduler>;
+export declare function createNetworkAudioScheduler(timer: Timer, onTransport: (state: NetworkTransport) => void, audioLookaheadMs?: number): Promise<NetworkScheduler>;
 //# sourceMappingURL=network-audio-scheduler.d.ts.map

@@ -32,6 +32,12 @@ describe('network musical transport', () => {
         expect(host.timer.BPM).toBe(90)
         expect(host.timer.swing).toBe(0.4)
     })
+    it('retains the pending PPQ when editing tempo and checks scheduling headroom', async () => {
+        const host = await create()
+        host.setTransport({ playing: true, divisions: 960 })
+        expect(host.setTransport({ bpm: 150 }).divisions).toBe(960)
+        await expect(create({ audioLookaheadMs: 450 })).rejects.toThrow('lookahead')
+    })
     it('cancels a pending start by replacing it with a stopped transport', async () => {
         vi.setSystemTime(0)
         const output = scheduler()
@@ -87,6 +93,8 @@ describe('network musical transport', () => {
         for (let i = 0; i < 4; i++) clock.addSample({ clientSendTimeMs: 0,
             clientReceiveTimeMs: 10, leaderReceiveTimeMs: 5, leaderSendTimeMs: 5 })
         expect(clock.getEstimate(10).locked).toBe(true)
+        expect(clock.getEstimate(10).confidence).toBeGreaterThan(0)
+        expect(clock.getEstimate(4000).confidence).toBe(0)
         expect(clock.getEstimate(4000).locked).toBe(false)
     })
     it('keeps swing on the same absolute subdivision grid', () => {

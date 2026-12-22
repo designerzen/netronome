@@ -1,13 +1,21 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import Epoch from '../../src/epoch'
 
 describe('Epoch Synchronization', () => {
   let epoch: Epoch
 
   beforeEach(() => {
-    // Get fresh instance for each test
+    vi.useFakeTimers({ now: 1_700_000_000_123 })
     epoch = Epoch.getInstance()
     epoch.setReferenceEpoch(0)
+  })
+
+  afterEach(() => vi.useRealTimers())
+
+  it('starts immediately on an exact grid boundary', () => {
+    vi.setSystemTime(1000)
+    expect(epoch.synchronizeMetronome(500)).toBe(0)
+    expect(epoch.getNextTickTime(500)).toBe(1000)
   })
 
   describe('Epoch Instance Management', () => {
@@ -57,9 +65,7 @@ describe('Epoch Synchronization', () => {
       epoch.setReferenceEpoch(Date.now())
       const elapsed1 = epoch.getElapsedTime()
       
-      // Wait 10ms
-      const start = Date.now()
-      while (Date.now() - start < 10) {}
+      vi.advanceTimersByTime(10)
       
       const elapsed2 = epoch.getElapsedTime()
       expect(elapsed2).toBeGreaterThan(elapsed1)
@@ -170,9 +176,7 @@ describe('Epoch Synchronization', () => {
       
       const time1 = epoch.getNextTickTime(tickDuration)
       
-      // Wait a bit
-      const start = Date.now()
-      while (Date.now() - start < 5) {}
+      vi.advanceTimersByTime(5)
       
       const time2 = epoch.getNextTickTime(tickDuration)
       expect(time2).toBeGreaterThanOrEqual(time1)

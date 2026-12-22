@@ -491,13 +491,9 @@ export default class Timer {
         // we want 16 notes
         this.period = interval
 
-        // TODO
-        // FIXME
-        // if it is running, stop and restart it?
-        //interval = newInterval
         this.postMessage({
             command: CMD_UPDATE,
-            interval,
+            interval, ppq: this.divisions, swing: this.swingOffset,
             time: this.now
         })
     }
@@ -508,6 +504,9 @@ export default class Timer {
      */
     set swing(value: number) {
         this.swingOffset = Math.min(1, Math.max(0, value))
+        if (this.#running && !this.#bypassed) this.postMessage({
+            command: CMD_UPDATE, interval: this.period, ppq: this.divisions, swing: this.swingOffset
+        })
     }
 
     constructor(options: TimerOptions = DEFAULT_TIMER_OPTIONS, isWorklet?: boolean) {
@@ -708,24 +707,20 @@ export default class Timer {
 
     createTick(
         intervals: number,
-        timePased: number,
-        audioTiming: AudioTickTiming = {}
+        timePassedSeconds: number,
+        audioTiming: AudioTickTiming = {},
+        scheduledElapsed?: number
     ): void {
-        // A disconnected AudioWorklet can still deliver queued ticks and CMD_UPDATE
-        // can wake it again. External clocks must be the sole source of pulses.
+        // Queued messages from a disconnected processor cannot drive an external clock.
         if (this.#bypassed) return
-        const timeBetweenPeriod = this.getCurrentPeriodInSeconds()
-        // Expected time stamp
-        const expected = this.getExpectedElapsed(intervals)
-        // How long has elapsed according to our worker
-        const timePassed = timePased + this.#workerElapsedOffset
-        // how much spill over the expected timestamp is there
-        const lag = this.swingOffset > 0 ? timePassed - expected : timePassed % timeBetweenPeriod
-        // should be 0 if the timer is working...
-        const drift = timePassed - this.timeElapsed
-        // deterministic intervals not neccessary
-        const level = Math.floor(timePassed / this.timeBetween)
-        // elapsed should === time
+        const expected = scheduledElapsed === undefined
+            ? this.getExpectedElapsed(intervals)
+            : scheduledElapsed + this.#workerElapsedOffset
+        const timePassed = timePassedSeconds + this.#workerElapsedOffset
+        const lag = timePassed - expected
+        // AudioTimer uses seconds while Timer uses performance milliseconds.
+        const drift = timePassed - this.timeElapsed * this.clockUnitsToSecondsScale
+        const level = Math.floor(timePassed / this.getCurrentPeriodInSeconds())
         if (this.#running) {
             this.#lastTickIntervals = intervals
             this.#transportAnchorExpected = expected
@@ -772,7 +767,9 @@ export default class Timer {
                 throw new Error('AudioContext is required for AudioWorklet')
             }
 
-            this.timingWorkHandler = await createWorklet(audioContext)
+            const node = await createWorklet(audioContext)
+            node.connect(audioContext.destination)
+            this.timingWorkHandler = node
             this.isCompatible = true
 
             // console.error(type, "timer.audioworklet", {module, audioContext}, this.timingWorker ) 
@@ -970,30 +967,15 @@ export default class Timer {
                     break;
 
                 case EVENT_TICK:
-                    // const timeBetweenPeriod = this.timeBetween * 0.001
-                    // // How many ticks have occured yet
-                    // const intervals = data.intervals
-                    // // Expected time stamp
-                    // const expected = intervals * timeBetweenPeriod
-
-                    // // How long has elapsed according to our worker
-                    // const timePassed = data.time
-                    // // how much spill over the expected timestamp is there
-                    // const lag = timePassed % timeBetweenPeriod
-                    // // should be 0 if the timer is working...
-                    // const drift = timePassed - this.timeElapsed
-                    // // deterministic intervals not neccessary
-                    // const level = Math.floor(timePassed / this.timeBetween)
-                    // // elapsed should === time
-                    // this.onTick(timePassed,expected, drift, level, intervals, lag)
-
-                    // timingWorker.postMessage({command:CMD_UPDATE, time:currentTime, interval})
-                    this.createTick(data.intervals, data.time, {
-                        contextTimeSeconds: data.contextTimeSeconds,
-                        scheduledContextTimeSeconds: data.scheduledContextTimeSeconds,
-                        audioFrame: data.audioFrame,
-                        sampleRate: data.sampleRate,
-                    });
+                    // Custom handlers may still send individual ticks.
+                    for (const tick of data.ticks ?? [data]) {
+                        this.createTick(tick.intervals, data.time, {
+                            contextTimeSeconds: data.contextTimeSeconds,
+                            scheduledContextTimeSeconds: tick.scheduledContextTimeSeconds,
+                            audioFrame: data.audioFrame,
+                            sampleRate: data.sampleRate,
+                        }, tick.expected)
+                    }
                     break;
 
                 default:
@@ -1141,6 +1123,8 @@ export default class Timer {
 
         const payload = {
             command: CMD_START,
+            sampleRate: this.audioContext?.sampleRate,
+            ppq: this.divisions, swing: this.swingOffset,
             time: currentTime,
             interval: this.period,
             accurateTiming: this.options.accurate,

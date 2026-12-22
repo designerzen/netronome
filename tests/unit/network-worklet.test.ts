@@ -6,7 +6,7 @@ const processor = () => {
     const messages: any[] = []
     let Processor: any
     const context = vm.createContext({ currentTime: 0, currentFrame: 0, sampleRate: 48000,
-        AudioWorkletProcessor: class { port = { postMessage: (value: any) => messages.push(value) } },
+        AudioWorkletProcessor: class { port = { postMessage: (value: any) => value.ticks ? messages.push(...value.ticks) : messages.push(value) } },
         registerProcessor: (_name: string, value: any) => { Processor = value } })
     vm.runInContext(readFileSync(new URL('../../src/worklets/network-timing-processor.js', import.meta.url), 'utf8'), context)
     const worklet = new Processor()
@@ -32,6 +32,31 @@ describe('network audio worklet', () => {
         worklet.port.onmessage({ data: { type: 'timeline', states: [{ ...state, swing: 1 }] } })
         advance(1); advance(1 + 2 * 60 / (120 * 24))
         expect(messages.filter(m => m.tick !== undefined).map(m => m.tick)).toEqual([0, 1, 2])
+    })
+    it.each([[96, 300, 1], [480, 120, 0], [960, 120, 0], [960, 300, 1]])(
+        'drains every pulse at %i PPQ, %i BPM and swing %i', (divisions, bpm, swing) => {
+            const { worklet, messages, advance } = processor()
+            worklet.port.onmessage({ data: { type: 'timeline', leadSeconds: 0.06, states: [{ ...state, divisions, bpm, swing }] } })
+            for (let frame = 0; frame <= 48000; frame += 128) advance(1 + frame / 48000)
+            const ticks = messages.filter(m => m.tick !== undefined)
+            expect(ticks).toHaveLength(bpm * divisions / 60 + 1)
+            expect(ticks.every((m, i) => m.tick === i)).toBe(true)
+            expect(ticks.at(-1).scheduledContextTimeSeconds).toBeCloseTo(2.06)
+        })
+    it('slews a revised clock estimate without dropping high-resolution ticks', () => {
+        const { worklet, messages, advance } = processor()
+        const change = (audioTime: number) => worklet.port.onmessage({ data: {
+            type: 'timeline', states: [{ ...state, divisions: 960, audioTime }]
+        } })
+        change(1)
+        for (let frame = 0; frame <= 48000; frame += 128) {
+            if (frame === 12800) change(.92)
+            advance(1 + frame / 48000)
+        }
+        const ticks = messages.filter(m => m.tick !== undefined)
+        expect(ticks.length).toBeGreaterThan(1921)
+        expect(ticks.every((m, i) => m.tick === i)).toBe(true)
+        expect(ticks.every((m, i) => !i || m.scheduledContextTimeSeconds > ticks[i - 1].scheduledContextTimeSeconds)).toBe(true)
     })
     it('stops at the shared boundary and cannot restart after clear', () => {
         const { worklet, messages, advance } = processor()

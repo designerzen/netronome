@@ -1,10 +1,17 @@
+import { n as pulse_grid_default, t as timing_base_default } from "./timing-base.js";
 import { c as CMD_START, i as _classPrivateFieldInitSpec, l as CMD_STOP, m as EVENT_TICK, n as _classPrivateFieldGet2, o as CMD_ADJUST_DRIFT, s as CMD_INITIALISE, t as _classPrivateFieldSet2, u as CMD_UPDATE } from "./classPrivateFieldSet2.js";
 // src/worklets/elastic-timing.audioworklet.ts
 var processorURL = null;
 var getProcessorURL = async () => {
 	if (processorURL) return processorURL;
 	const processorCode = await import("./elastic-timing.audioworklet-processor.js").then((m) => m.default);
-	const blob = new Blob([processorCode], { type: "application/javascript" });
+	const blob = new Blob([
+		pulse_grid_default,
+		"\n",
+		timing_base_default,
+		"\n",
+		processorCode
+	], { type: "application/javascript" });
 	processorURL = URL.createObjectURL(blob);
 	return processorURL;
 };
@@ -244,6 +251,8 @@ var ElasticTimingAudioWorkletNode = class extends AudioWorkletNode {
 	* Terminate and clean up resources
 	*/
 	terminate() {
+		this.port.close();
+		this.disconnect();
 		if (_classPrivateFieldGet2(_hrWorker, this)) {
 			_classPrivateFieldGet2(_hrWorker, this).terminate();
 			_classPrivateFieldSet2(_hrWorker, this, null);

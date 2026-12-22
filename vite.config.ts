@@ -37,6 +37,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: './index.html',
+        lab: './lab.html',
         'multi-timer': './multi-timer.html',
         'workers/timing.audiocontext.worker': './src/workers/timing.audiocontext.worker.ts',
         'workers/timing.rolling.worker': './src/workers/timing.rolling.worker.ts',
@@ -56,8 +57,8 @@ export default defineConfig({
   },
   server: {
     port: 3030,
-    open: true,
-    https: hasLocalCerts ? {
+    open: !process.env.PLAYWRIGHT,
+    https: hasLocalCerts && !process.env.PLAYWRIGHT ? {
       key: fs.readFileSync(keyFile),
       cert: fs.readFileSync(certFile)
     } : undefined

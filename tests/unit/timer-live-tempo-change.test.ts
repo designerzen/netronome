@@ -67,6 +67,19 @@ const setupRunningTimer = async (bpm: number, clockUnitsPerSecond = 1000) => {
 }
 
 describe('Timer live tempo changes', () => {
+  it.each([1, 1000])('reports lag and drift in seconds with %i clock units per second', async clockUnits => {
+    const { timer, worker, setNow, startTime } = await setupRunningTimer(120, clockUnits)
+    const received: any[] = []
+    timer.setCallback(event => received.push(event))
+    setNow(startTime + clockUnits * 0.051)
+    worker.emit({ event: 'tick', time: 0.050, ticks: [
+      { intervals: 1, expected: 0.020 }, { intervals: 2, expected: 0.040 }
+    ] })
+    expect(received[0].lag).toBeCloseTo(0.030)
+    expect(received[1].lag).toBeCloseTo(0.010)
+    expect(received[1].drift).toBeCloseTo(-0.001)
+  })
+
   it('keeps expected stable at a steady tempo', async () => {
     const { timer, events, emitTick } = await setupRunningTimer(120)
     const period = timer.getCurrentPeriodInSeconds()

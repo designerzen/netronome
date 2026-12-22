@@ -36,8 +36,18 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Check types and timing
+        run: |
+          pnpm run type-check
+          pnpm exec vitest run
+
       - name: Build
         run: pnpm run build
+
+      - name: Exercise browser timing
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm run test:timing
 
       - name: Verify worker assets
         run: |
@@ -52,6 +62,7 @@ jobs:
           path: './dist-demo'
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     environment:

@@ -18,6 +18,8 @@ export interface WebRTCSyncControllerOptions {
     pingIntervalMs?: number;
     heartbeatIntervalMs?: number;
     startLookaheadMs?: number;
+    audioLookaheadMs?: number;
+    outputLatencyMs?: number;
     resyncThresholdMs?: number;
     channelLabel?: string;
 }
@@ -28,6 +30,8 @@ export interface WebRTCSyncState {
     offsetMs: number;
     rttMs: number;
     jitterMs: number;
+    confidence: number;
+    driftPpm: number;
     locked: boolean;
 }
 /** Single-peer compatibility facade. Use NetworkSession for rooms and multiple transports. */
@@ -58,6 +62,7 @@ export declare class WebRTCSyncController {
     startSynchronized(lookaheadMs?: number | undefined): Promise<void>;
     stopSynchronized(): Promise<void>;
     broadcastTempoUpdate(effectiveLeaderTimeMs?: number): void;
+    setOutputLatency(ms: number): void;
     getState(): WebRTCSyncState;
     destroy(): Promise<void>;
 }

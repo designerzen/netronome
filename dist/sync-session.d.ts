@@ -10,6 +10,8 @@ export interface SyncEstimate {
     /** Leader clock rate relative to ours, in parts per million. */
     driftPpm: number;
     sampleCount: number;
+    /** Heuristic quality score in [0, 1], zero when stale. */
+    confidence: number;
     locked: boolean;
 }
 export interface PingSampleInput {

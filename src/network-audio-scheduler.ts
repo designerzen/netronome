@@ -14,7 +14,8 @@ const modules = new WeakMap<AudioContext, Promise<void>>()
 const ORIGIN_SAMPLES = 9
 const ORIGIN_JUMP_CONFIRMATIONS = 3
 
-export async function createNetworkAudioScheduler(timer: Timer, onTransport: (state: NetworkTransport) => void): Promise<NetworkScheduler> {
+export async function createNetworkAudioScheduler(timer: Timer, onTransport: (state: NetworkTransport) => void, audioLookaheadMs = 100): Promise<NetworkScheduler> {
+    const leadSeconds = audioLookaheadMs / 1000
     const context = timer.audioContext
     if (!context?.audioWorklet) throw new Error('Network timing requires an AudioWorklet-capable audio context')
     let module = modules.get(context)
@@ -33,22 +34,37 @@ export async function createNetworkAudioScheduler(timer: Timer, onTransport: (st
     let revisions = new Set<number>()
     // Output timestamps jitter by a render quantum; a running median keeps
     // that out of tick times while still following audio clock drift.
+    let hasOutputClock = false
     let origins: number[] = []
     let jumps: number[] = []
     node.port.onmessage = ({ data }) => {
         if (!alive || !enabled || !timer.isUsingExternalTrigger) return
         if (!revisions.has(data.state?.revision)) return
-        // Drop stale main-thread messages instead of playing a burst after a stall.
-        if (context.currentTime - data.scheduledContextTimeSeconds > 0.1) return
-        onTransport(data.state)
-        if (data.tick !== undefined) timer.networkTick(data.tick, data)
+        if (!data.ticks) {
+            onTransport(data.state)
+            return
+        }
+        for (const { tick, scheduledContextTimeSeconds } of data.ticks) {
+            if (!alive || !enabled || !revisions.has(data.state.revision)) break
+            if (context.currentTime - scheduledContextTimeSeconds > 0.1) continue
+            timer.networkTick(tick, { scheduledContextTimeSeconds, contextTimeSeconds: data.contextTimeSeconds,
+                audioFrame: data.audioFrame, sampleRate: data.sampleRate })
+        }
     }
     return {
         setTimeline(states, offsetMs, latencyMs = 0) {
             if (!alive) return
             enabled = true
             revisions = new Set(states.map(state => state.revision))
-            const pair = audioClock.getTimestampPair()
+            // The first real output timestamp replaces the startup fallback.
+            // Combining both in one median can move the grid after playback starts.
+            const output = audioClock.getOutputPair()
+            if (output && output.contextTime > 0 && !hasOutputClock) {
+                hasOutputClock = true
+                origins = []
+                jumps = []
+            }
+            const pair = output ?? { contextTime: audioClock.audioTimeSeconds, performanceTime: audioClock.performanceTimeMs }
             const origin = pair.contextTime - pair.performanceTime / 1000
             const median = () => [...origins].sort((a, b) => a - b)[Math.floor(origins.length / 2)]
             // A suspended and resumed context moves the origin for real, but one
@@ -61,8 +77,8 @@ export async function createNetworkAudioScheduler(timer: Timer, onTransport: (st
                 origins = [...origins, origin].slice(-ORIGIN_SAMPLES)
             }
             const audioOrigin = median()
-            node.port.postMessage({ type: 'timeline', states: states.map(state => ({
-                ...state, audioTime: audioOrigin + (state.timestamp - offsetMs - latencyMs) / 1000 - 0.1
+            node.port.postMessage({ type: 'timeline', leadSeconds, states: states.map(state => ({
+                ...state, audioTime: audioOrigin + (state.timestamp - offsetMs - latencyMs) / 1000 - leadSeconds
             })) })
         },
         clear() { enabled = false; node.port.postMessage({ type: 'clear' }) },

@@ -661,6 +661,8 @@ var Timer = class {
 		this.postMessage({
 			command: CMD_UPDATE,
 			interval,
+			ppq: this.divisions,
+			swing: this.swingOffset,
 			time: this.now
 		});
 	}
@@ -670,6 +672,12 @@ var Timer = class {
 	*/
 	set swing(value) {
 		this.swingOffset = Math.min(1, Math.max(0, value));
+		if (_classPrivateFieldGet2(_running, this) && !_classPrivateFieldGet2(_bypassed, this)) this.postMessage({
+			command: CMD_UPDATE,
+			interval: this.period,
+			ppq: this.divisions,
+			swing: this.swingOffset
+		});
 	}
 	constructor(options = DEFAULT_TIMER_OPTIONS, isWorklet) {
 		_classPrivateFieldInitSpec(this, _pausedAt, void 0);
@@ -837,14 +845,13 @@ var Timer = class {
 		_classPrivateFieldSet2(_transportAnchorExpected, this, transportElapsed);
 		_classPrivateFieldSet2(_transportAnchorClockTime, this, anchorClockTime);
 	}
-	createTick(intervals, timePased, audioTiming = {}) {
+	createTick(intervals, timePassedSeconds, audioTiming = {}, scheduledElapsed) {
 		if (_classPrivateFieldGet2(_bypassed, this)) return;
-		const timeBetweenPeriod = this.getCurrentPeriodInSeconds();
-		const expected = this.getExpectedElapsed(intervals);
-		const timePassed = timePased + _classPrivateFieldGet2(_workerElapsedOffset, this);
-		const lag = this.swingOffset > 0 ? timePassed - expected : timePassed % timeBetweenPeriod;
-		const drift = timePassed - this.timeElapsed;
-		const level = Math.floor(timePassed / this.timeBetween);
+		const expected = scheduledElapsed === void 0 ? this.getExpectedElapsed(intervals) : scheduledElapsed + _classPrivateFieldGet2(_workerElapsedOffset, this);
+		const timePassed = timePassedSeconds + _classPrivateFieldGet2(_workerElapsedOffset, this);
+		const lag = timePassed - expected;
+		const drift = timePassed - this.timeElapsed * this.clockUnitsToSecondsScale;
+		const level = Math.floor(timePassed / this.getCurrentPeriodInSeconds());
 		if (_classPrivateFieldGet2(_running, this)) {
 			_classPrivateFieldSet2(_lastTickIntervals, this, intervals);
 			_classPrivateFieldSet2(_transportAnchorExpected, this, expected);
@@ -870,7 +877,9 @@ var Timer = class {
 			}
 			const createWorklet = type === "elastic-audio-worklet" ? (await import("./elastic-timing.audioworklet.js")).createElasticTimingWorklet : (await import("./timing.audioworklet.js")).createTimingWorklet;
 			if (!audioContext) throw new Error("AudioContext is required for AudioWorklet");
-			this.timingWorkHandler = await createWorklet(audioContext);
+			const node = await createWorklet(audioContext);
+			node.connect(audioContext.destination);
+			this.timingWorkHandler = node;
 			this.isCompatible = true;
 			if (wasRunning) await this.startTimer(this.callback);
 			return this.timingWorkHandler;
@@ -983,12 +992,12 @@ var Timer = class {
 					_classPrivateFieldSet2(_transportAnchorClockTime, this, time);
 					_classPrivateFieldSet2(_running, this, true);
 					break;
-				case EVENT_TICK: this.createTick(data.intervals, data.time, {
+				case EVENT_TICK: for (const tick of data.ticks ?? [data]) this.createTick(tick.intervals, data.time, {
 					contextTimeSeconds: data.contextTimeSeconds,
-					scheduledContextTimeSeconds: data.scheduledContextTimeSeconds,
+					scheduledContextTimeSeconds: tick.scheduledContextTimeSeconds,
 					audioFrame: data.audioFrame,
 					sampleRate: data.sampleRate
-				});
+				}, tick.expected);
 			}
 		};
 		worker.onerror = (event) => {
@@ -1094,6 +1103,9 @@ var Timer = class {
 		this.connectWorker(this.timingWorkHandler);
 		const payload = {
 			command: CMD_START,
+			sampleRate: this.audioContext?.sampleRate,
+			ppq: this.divisions,
+			swing: this.swingOffset,
 			time: currentTime,
 			interval: this.period,
 			accurateTiming: this.options.accurate,
@@ -1351,16 +1363,19 @@ var AudioClock = class {
 	* as a documented lower-accuracy fallback.
 	*/
 	getTimestampPair() {
+		return this.getOutputPair() ?? {
+			contextTime: this.audioTimeSeconds,
+			performanceTime: this.performanceTimeMs
+		};
+	}
+	/** Output position only, absent while the browser is still starting. */
+	getOutputPair() {
 		const timestamp = this.audioContext.getOutputTimestamp?.();
 		const contextTime = timestamp?.contextTime;
 		const performanceTime = timestamp?.performanceTime;
 		if (typeof contextTime === "number" && typeof performanceTime === "number" && Number.isFinite(contextTime) && Number.isFinite(performanceTime) && (contextTime !== 0 || performanceTime !== 0)) return {
 			contextTime,
 			performanceTime
-		};
-		return {
-			contextTime: this.audioTimeSeconds,
-			performanceTime: this.performanceTimeMs
 		};
 	}
 	performanceToAudioTimeSeconds(performanceTimeMs) {
@@ -1433,7 +1448,7 @@ var AudioTimer = class extends Timer {
 		return await super.startTimer(callback, options);
 	}
 };
-// \0@oxc-project+runtime@0.160.0/helpers/esm/classPrivateMethodInitSpec.js
+// \0@oxc-project+runtime@0.163.0/helpers/esm/classPrivateMethodInitSpec.js
 function _classPrivateMethodInitSpec(e, a) {
 	_checkPrivateRedeclaration(e, a), a.add(e);
 }
@@ -1504,17 +1519,20 @@ var SyncSession = class {
 			jitterMs: 0,
 			driftPpm: 0,
 			sampleCount: 0,
+			confidence: 0,
 			locked: false
 		};
 		const fit = _assertClassBrand(_SyncSession_brand, this, _getFit).call(this);
 		const latest = _classPrivateFieldGet2(_samples, this)[_classPrivateFieldGet2(_samples, this).length - 1].receivedAtMs;
+		const fresh = nowMs === void 0 || nowMs - latest <= 3e3;
 		return {
+			confidence: fresh ? Math.min(1, _classPrivateFieldGet2(_samples, this).length / _classPrivateFieldGet2(_minSamples, this)) / (1 + fit.jitterMs / 10 + fit.rttMs / 250) : 0,
 			offsetMs: _assertClassBrand(_SyncSession_brand, this, _offsetAt).call(this, fit, nowMs ?? latest),
 			rttMs: fit.rttMs,
 			jitterMs: fit.jitterMs,
 			driftPpm: fit.slope * 1e6,
 			sampleCount: _classPrivateFieldGet2(_samples, this).length,
-			locked: _classPrivateFieldGet2(_samples, this).length >= _classPrivateFieldGet2(_minSamples, this) && fit.jitterMs <= 10 && fit.rttMs <= 250 && (nowMs === void 0 || nowMs - latest <= 3e3)
+			locked: _classPrivateFieldGet2(_samples, this).length >= _classPrivateFieldGet2(_minSamples, this) && fit.jitterMs <= 10 && fit.rttMs <= 250 && fresh
 		};
 	}
 	leaderToLocalTime(leaderTimeMs) {
@@ -1558,11 +1576,12 @@ function _getFit() {
 	return line;
 }
 // src/worklets/network-timing-processor.js?raw
-var network_timing_processor_default = "// Shared transport anchors are converted to audio seconds before reaching this worklet.\r\nclass NetworkTimingProcessor extends AudioWorkletProcessor {\r\n    states = []\r\n    revision = -1\r\n    tick = -1\r\n    constructor() {\r\n        super()\r\n        this.port.onmessage = ({ data }) => {\r\n            if (data.type === 'clear') {\r\n                this.states = []\r\n                this.revision = -1\r\n                this.tick = -1\r\n            } else if (data.type === 'timeline') {\r\n                this.states = data.states\r\n            }\r\n        }\r\n    }\r\n    process() {\r\n        let state\r\n        for (const candidate of this.states) {\r\n            if (candidate.audioTime <= currentTime) state = candidate\r\n        }\r\n        if (!state) return true\r\n        const interval = 60 / (state.bpm * state.divisions)\r\n        if (this.revision !== state.revision) {\r\n            this.revision = state.revision\r\n            // Late joins skip elapsed ticks and retain absolute musical position.\r\n            this.tick = Math.max(Math.ceil(state.position * state.divisions - 1e-7),\r\n                Math.floor(state.position * state.divisions + (currentTime - state.audioTime) / interval) - 1) - 1\r\n            this.port.postMessage({ state, scheduledContextTimeSeconds: state.audioTime + 0.1 })\r\n        }\r\n        if (!state.playing) return true\r\n        // A suspended context must never replay a backlog of musical events.\r\n        let next = Math.max(this.tick + 1,\r\n            Math.floor(state.position * state.divisions + (currentTime - state.audioTime) / interval) - 1)\r\n        for (let count = 0; count < 4; count++, next++) {\r\n            const scheduled = state.audioTime + (next - state.position * state.divisions\r\n                + (next % 2 ? state.swing : 0)) * interval\r\n            if (scheduled > currentTime + 1e-7) break\r\n            this.tick = next\r\n            if (scheduled < currentTime - 256 / sampleRate) continue\r\n            this.port.postMessage({ state, tick: next, scheduledContextTimeSeconds: scheduled + 0.1,\r\n                contextTimeSeconds: currentTime, audioFrame: currentFrame, sampleRate })\r\n        }\r\n        return true\r\n    }\r\n}\r\nregisterProcessor('netronome-network-timing', NetworkTimingProcessor)\r\n";
+var network_timing_processor_default = "// The audio clock runs ahead of playback by leadSeconds. Each render drains\n// the previous block, even when many swung pulses share the same deadline.\nclass NetworkTimingProcessor extends AudioWorkletProcessor {\n    states = []\n    revision = -1\n    leadSeconds = 0.1\n    previousTime = -Infinity\n    correction = 0\n\n    constructor() {\n        super()\n        this.port.onmessage = ({ data }) => {\n            if (data.type === 'clear') {\n                this.states = []\n                this.revision = -1\n                this.previousTime = -Infinity\n            } else if (data.type === 'timeline') {\n                const before = this.states.find(s => s.revision === this.revision)\n                const after = data.states.find(s => s.revision === this.revision)\n                // Follow clock corrections gradually during playback. Apply the\n                // same shift to a queued change so both sides share one boundary.\n                const delta = before && after ? before.audioTime + this.correction - after.audioTime : 0\n                this.correction = Math.abs(delta) <= 0.25 ? delta : 0\n                this.states = data.states\n                this.leadSeconds = data.leadSeconds ?? 0.1\n            }\n        }\n    }\n\n    process(_inputs, outputs) {\n        const frames = outputs?.[0]?.[0]?.length ?? 128\n        const earliest = currentTime - 2 * frames / sampleRate\n        const resumed = this.previousTime < earliest - 1e-8 && this.previousTime !== -Infinity\n        this.previousTime = currentTime\n        const step = frames / sampleRate * .02\n        this.correction -= Math.max(-step, Math.min(step, this.correction))\n        for (let i = 0; i < this.states.length; i++) {\n            const state = this.states[i]\n            const anchor = state.audioTime + this.correction\n            const end = (this.states[i + 1]?.audioTime ?? Infinity) + this.correction\n            if (anchor > currentTime) break\n            if (end <= earliest || state.revision < this.revision) continue\n            const gap = 60 / (state.bpm * state.divisions)\n            const origin = state.position * state.divisions\n            const changed = this.revision !== state.revision\n            if (changed || resumed) {\n                // Seek directly on late join or resume, without replaying missed beats.\n                const from = Math.max(anchor, resumed ? currentTime : earliest)\n                this.next = Math.max(0, Math.ceil(origin + (from - anchor) / gap - 1e-7) - 1)\n                if (changed) {\n                    this.revision = state.revision\n                    this.port.postMessage({ state, scheduledContextTimeSeconds: anchor + this.leadSeconds })\n                }\n            }\n            if (!state.playing) continue\n            // A clock estimate may jump forward while retaining the same revision.\n            this.next = Math.max(this.next, Math.floor(origin + (earliest - anchor) / gap) - 1)\n            const cutoff = Math.max(anchor, resumed ? currentTime : earliest) - 1e-8\n            let ticks\n            while (Number.isSafeInteger(this.next)) {\n                const scheduled = anchor + (this.next - origin + (this.next % 2 ? state.swing : 0)) * gap\n                if (scheduled > currentTime + 1e-8 || scheduled >= end - 1e-8) break\n                const tick = this.next++\n                if (scheduled < cutoff) continue\n                ticks ??= []\n                ticks.push({ tick, scheduledContextTimeSeconds: scheduled + this.leadSeconds })\n            }\n            if (ticks) this.port.postMessage({ state, ticks, contextTimeSeconds: currentTime, audioFrame: currentFrame, sampleRate })\n        }\n        return true\n    }\n}\nregisterProcessor('netronome-network-timing', NetworkTimingProcessor)\n";
 // src/network-audio-scheduler.ts
 var modules = /* @__PURE__ */ new WeakMap();
 var ORIGIN_JUMP_CONFIRMATIONS = 3;
-async function createNetworkAudioScheduler(timer, onTransport) {
+async function createNetworkAudioScheduler(timer, onTransport, audioLookaheadMs = 100) {
+	const leadSeconds = audioLookaheadMs / 1e3;
 	const context = timer.audioContext;
 	if (!context?.audioWorklet) throw new Error("Network timing requires an AudioWorklet-capable audio context");
 	let module = modules.get(context);
@@ -1582,21 +1601,42 @@ async function createNetworkAudioScheduler(timer, onTransport) {
 	let alive = true;
 	let enabled = false;
 	let revisions = /* @__PURE__ */ new Set();
+	let hasOutputClock = false;
 	let origins = [];
 	let jumps = [];
 	node.port.onmessage = ({ data }) => {
 		if (!alive || !enabled || !timer.isUsingExternalTrigger) return;
 		if (!revisions.has(data.state?.revision)) return;
-		if (context.currentTime - data.scheduledContextTimeSeconds > .1) return;
-		onTransport(data.state);
-		if (data.tick !== void 0) timer.networkTick(data.tick, data);
+		if (!data.ticks) {
+			onTransport(data.state);
+			return;
+		}
+		for (const { tick, scheduledContextTimeSeconds } of data.ticks) {
+			if (!alive || !enabled || !revisions.has(data.state.revision)) break;
+			if (context.currentTime - scheduledContextTimeSeconds > .1) continue;
+			timer.networkTick(tick, {
+				scheduledContextTimeSeconds,
+				contextTimeSeconds: data.contextTimeSeconds,
+				audioFrame: data.audioFrame,
+				sampleRate: data.sampleRate
+			});
+		}
 	};
 	return {
 		setTimeline(states, offsetMs, latencyMs = 0) {
 			if (!alive) return;
 			enabled = true;
 			revisions = new Set(states.map((state) => state.revision));
-			const pair = audioClock.getTimestampPair();
+			const output = audioClock.getOutputPair();
+			if (output && output.contextTime > 0 && !hasOutputClock) {
+				hasOutputClock = true;
+				origins = [];
+				jumps = [];
+			}
+			const pair = output ?? {
+				contextTime: audioClock.audioTimeSeconds,
+				performanceTime: audioClock.performanceTimeMs
+			};
 			const origin = pair.contextTime - pair.performanceTime / 1e3;
 			const median = () => [...origins].sort((a, b) => a - b)[Math.floor(origins.length / 2)];
 			if (origins.length && Math.abs(median() - origin) > .05) {
@@ -1612,9 +1652,10 @@ async function createNetworkAudioScheduler(timer, onTransport) {
 			const audioOrigin = median();
 			node.port.postMessage({
 				type: "timeline",
+				leadSeconds,
 				states: states.map((state) => ({
 					...state,
-					audioTime: audioOrigin + (state.timestamp - offsetMs - latencyMs) / 1e3 - .1
+					audioTime: audioOrigin + (state.timestamp - offsetMs - latencyMs) / 1e3 - leadSeconds
 				}))
 			});
 		},
@@ -1656,6 +1697,9 @@ var NetworkSession = class {
 		this.options = options;
 		this.now = options.now ?? (() => performance.now());
 		this.leaderId = options.leaderId;
+		if (!Number.isFinite(this.lookahead)) throw new RangeError("Invalid network lookahead");
+		const lead = options.audioLookaheadMs ?? 100;
+		if (!Number.isFinite(lead) || lead < 0 || lead > this.lookahead - 200) throw new RangeError("Invalid audio lookahead");
 		this.latencyMs = 0;
 		this.outputLatencyMs = options.outputLatencyMs ?? 0;
 	}
@@ -1669,7 +1713,7 @@ var NetworkSession = class {
 		return this.latencyMs;
 	}
 	set outputLatencyMs(value) {
-		const limit = this.lookahead - 300;
+		const limit = this.lookahead - 200 - (this.options.audioLookaheadMs ?? 100);
 		if (!Number.isFinite(value) || value < 0 || value > limit) throw new Error(`Output latency must be between 0 and ${limit} ms`);
 		this.latencyMs = value;
 		this.updateScheduler();
@@ -1682,7 +1726,7 @@ var NetworkSession = class {
 		return this.starting ?? (this.starting = this.initialize());
 	}
 	async initialize() {
-		const scheduler = this.options.scheduler ?? await createNetworkAudioScheduler(this.timer, (state) => this.applyTransport(state));
+		const scheduler = this.options.scheduler ?? await createNetworkAudioScheduler(this.timer, (state) => this.applyTransport(state), this.options.audioLookaheadMs);
 		if (this.destroyed) {
 			scheduler.destroy();
 			return;
@@ -1846,6 +1890,9 @@ var NetworkSession = class {
 			status: this.locked() ? "locked" : "probing",
 			clockOffsetMs: this.offset(),
 			clockJitterMs: estimate?.jitterMs ?? 0,
+			clockDriftPpm: estimate?.driftPpm,
+			clockRttMs: estimate?.rttMs,
+			clockConfidence: estimate?.confidence,
 			transportRevision: this.current()?.revision,
 			leaderTimeMs: this.now() + this.offset()
 		};
@@ -1921,7 +1968,10 @@ var NetworkSession = class {
 					if (existing && JSON.stringify(existing) !== JSON.stringify(state)) return;
 				}
 			}
-			if (this.rebasing) this.activeRevision = -1;
+			if (this.rebasing) {
+				this.activeRevision = -1;
+				this.scheduler?.clear();
+			}
 			this.rebasing = false;
 			this.timeline = incoming;
 			peer.lastSeen = now;
@@ -1968,7 +2018,7 @@ var NetworkSession = class {
 			position,
 			bpm: base?.bpm ?? this.timer.BPM,
 			swing: base?.swing ?? this.timer.swing,
-			divisions: this.timer.divisions,
+			divisions: base?.divisions ?? this.timer.divisions,
 			bars: this.timer.bars,
 			quantum: base?.quantum ?? this.options.quantum ?? 4,
 			...change
@@ -2090,6 +2140,8 @@ var WebRTCSyncController = class {
 				peerId: this.role,
 				leaderId: "leader",
 				lookaheadMs: this.options.startLookaheadMs,
+				audioLookaheadMs: this.options.audioLookaheadMs,
+				outputLatencyMs: this.options.outputLatencyMs,
 				sampleWindow: this.options.sampleWindow,
 				minSamples: this.options.minSamples,
 				pollIntervalMs: this.options.pingIntervalMs ?? this.options.heartbeatIntervalMs,
@@ -2205,11 +2257,17 @@ var WebRTCSyncController = class {
 			swing
 		}, effectiveLeaderTimeMs);
 	}
+	setOutputLatency(ms) {
+		if (this.session) this.session.outputLatencyMs = ms;
+		this.options.outputLatencyMs = ms;
+	}
 	getState() {
 		const peer = (this.session?.getState())?.peers[0];
 		return {
 			role: this.role,
 			connected: this.channel?.readyState === "open",
+			confidence: peer?.confidence ?? 0,
+			driftPpm: peer?.driftPpm ?? 0,
 			sampleCount: peer?.sampleCount ?? 0,
 			offsetMs: peer?.offsetMs ?? 0,
 			rttMs: peer?.rttMs ?? 0,
@@ -2228,6 +2286,155 @@ var WebRTCSyncController = class {
 	}
 };
 var createWebRTCSyncController = (timer, options) => new WebRTCSyncController(timer, options);
-export { AudioClock, AudioContextWorkerWrapper, AudioTimer, CMD_ADJUST_DRIFT, CMD_INITIALISE, CMD_START, CMD_STOP, CMD_UPDATE, DEFAULT_PPQ, DEFAULT_QUANTUM, DEFAULT_SYNC_OPTIONS, DEFAULT_SYNC_SESSION_SAMPLE_WINDOW, DEFAULT_TIMER_OPTIONS, EVENT_READY, EVENT_STARTING, EVENT_STOPPING, EVENT_TICK, MAX_PPQ, MICROSECONDS_PER_MINUTE, NetworkSession, PPQ_OPTIONS, RollingTimeWorkerWrapper, SECONDS_PER_MINUTE, SetIntervalWorkerWrapper, SetTimeoutWorkerWrapper, SyncSession, TIMER_TYPES, TIMER_TYPE_AUDIO_CONTEXT, TIMER_TYPE_AUDIO_WORKLET, TIMER_TYPE_ELASTIC_AUDIO_WORKLET, TIMER_TYPE_OPTIONS, TIMER_TYPE_ROLLING, TIMER_TYPE_SET_INTERVAL, TIMER_TYPE_SET_TIMEOUT, Ticks, Timer, WORKLET_TIMER_TYPES, WebRTCSyncController, convertBPMToPeriod, convertMIDIClockIntervalToBPM, convertPeriodToBPM, createTimer, createWebRTCSyncController, formatTimeStampFromSeconds, getTimer, getTimerTypeDescription, isNetworkTransport, isPPQ, isQuantum, isValidTimerType, isWorkletTimerType, networkTickTime, positionAt, resetTimer, secondsToTicks, setTimeBetween, startTimer, stopTimer, tapTempo, tapTempoQuick };
+// src/transport.ts
+function check(edit) {
+	if (edit.bpm !== void 0 && !(edit.bpm >= 10 && edit.bpm <= 300)) throw new RangeError("BPM must be 10–300");
+	if (edit.ppq !== void 0 && !isPPQ(edit.ppq)) throw new RangeError("Invalid PPQ");
+	if (edit.swing !== void 0 && !(edit.swing >= 0 && edit.swing <= 1)) throw new RangeError("Swing must be 0–1");
+}
+/** Schedules ahead on the audio clock. Already dispatched events are immutable. */
+var Transport = class {
+	constructor(options = {}) {
+		this.listeners = /* @__PURE__ */ new Set();
+		this.observers = /* @__PURE__ */ new Set();
+		this.notifications = [];
+		this.position = 0;
+		this.time = 0;
+		this.generation = 0;
+		const [beats, unit] = options.timeSignature ?? [4, 4];
+		if (!Number.isInteger(beats) || beats < 1 || ![
+			1,
+			2,
+			4,
+			8,
+			16,
+			32
+		].includes(unit)) throw new RangeError("Invalid time signature");
+		this.beatLength = 4 / unit;
+		this.barLength = beats * this.beatLength;
+		this.lookaheadMs = options.lookaheadMs ?? 100;
+		if (!(this.lookaheadMs >= 10 && this.lookaheadMs <= 2e3)) throw new RangeError("Lookahead must be 10–2000 ms");
+		this.settings = {
+			bpm: options.bpm ?? 120,
+			ppq: options.ppq ?? 24,
+			swing: options.swing ?? 0
+		};
+		check(this.settings);
+		this.checkGrid(this.settings.ppq);
+		this.ownsContext = !options.context;
+		this.context = options.context ?? new AudioContext();
+	}
+	checkGrid(ppq) {
+		if (![this.beatLength, ...Array.from(this.listeners, (l) => l.length)].every((length) => Number.isInteger(length * ppq))) throw new RangeError("Choose a PPQ that represents all scheduled note values and beats");
+	}
+	schedule(note, callback) {
+		const length = 4 / Number.parseInt(note, 10);
+		if (!/^(1|2|4|8|16|32|64)n$/.test(note) || !Number.isInteger(length * this.settings.ppq) || !Number.isInteger(length * (this.pending?.edit.ppq ?? this.settings.ppq))) throw new RangeError("Unsupported note for this PPQ");
+		const listener = {
+			length,
+			callback
+		};
+		this.listeners.add(listener);
+		return () => {
+			this.listeners.delete(listener);
+		};
+	}
+	/** Best-effort UI updates at playback time, separate from scheduling callbacks. */
+	onBeat(callback) {
+		this.observers.add(callback);
+		return () => {
+			this.observers.delete(callback);
+		};
+	}
+	setTempo(bpm, when) {
+		this.edit({ bpm }, when);
+	}
+	setSwing(swing, when) {
+		this.edit({ swing }, when);
+	}
+	setPPQ(ppq) {
+		this.edit({ ppq }, { at: "next-bar" });
+	}
+	edit(edit, { at = "next-tick" } = {}) {
+		check(edit);
+		if (edit.ppq !== void 0) this.checkGrid(edit.ppq);
+		if (this.timer !== void 0 && at === "next-bar") {
+			const position = Math.max(1, Math.ceil(this.position / this.barLength - 1e-8)) * this.barLength;
+			this.pending = {
+				position,
+				edit: {
+					...this.pending?.edit,
+					...edit
+				}
+			};
+		} else Object.assign(this.settings, edit);
+	}
+	async start() {
+		if (this.timer !== void 0) return;
+		const generation = ++this.generation;
+		if (this.context.state === "suspended") await this.context.resume();
+		if (generation !== this.generation) return;
+		if (this.context.state === "closed") throw new Error("Audio context is closed");
+		this.position = 0;
+		this.time = this.context.currentTime + this.lookaheadMs / 1e3;
+		this.timer = setInterval(() => this.pump(), Math.min(25, this.lookaheadMs / 3));
+		this.pump();
+	}
+	pump() {
+		const now = this.context.currentTime;
+		const end = now + this.lookaheadMs / 1e3;
+		while (this.timer !== void 0 && this.time <= end + 1e-9) {
+			if (this.pending && this.position >= this.pending.position - 1e-8) {
+				Object.assign(this.settings, this.pending.edit);
+				this.pending = void 0;
+			}
+			const { ppq, bpm, swing } = this.settings;
+			const gap = 60 / bpm / ppq;
+			const tick = Math.round(this.position * ppq);
+			const quarters = Math.min(Math.floor((now - this.time) * bpm / 60) - 1, this.pending ? Math.floor(this.pending.position - this.position) : 1e400);
+			if (quarters > 0) {
+				this.position += quarters;
+				this.time += quarters * 60 / bpm;
+				continue;
+			}
+			const position = tick / ppq;
+			const bar = Math.floor(position / this.barLength + 1e-8);
+			const beat = (position - bar * this.barLength) / this.beatLength;
+			const audioTime = this.time;
+			const phase = tick % ppq;
+			const delay = (i) => Math.min(i, ppq - i) * swing;
+			this.position = (tick + 1) / ppq;
+			this.time += gap * (1 + delay(phase + 1) - delay(phase));
+			if (audioTime < now - 1e-9) continue;
+			const event = {
+				audioTime,
+				bar,
+				beat,
+				position,
+				bpm,
+				ppq
+			};
+			if (this.observers.size && tick % (this.beatLength * ppq) === 0) this.notifications.push(event);
+			for (const { length, callback } of this.listeners) if (tick % (length * ppq) === 0) callback(event);
+		}
+		let latest;
+		while (this.notifications.length && this.notifications[0].audioTime <= now + 1e-9) latest = this.notifications.shift();
+		if (latest) for (const callback of this.observers) callback(latest);
+	}
+	stop() {
+		this.generation++;
+		this.notifications.length = 0;
+		clearInterval(this.timer);
+		this.timer = void 0;
+		this.pending = void 0;
+	}
+	async destroy() {
+		this.stop();
+		this.listeners.clear();
+		this.observers.clear();
+		if (this.ownsContext && this.context.state !== "closed") await this.context.close();
+	}
+};
+export { AudioClock, AudioContextWorkerWrapper, AudioTimer, CMD_ADJUST_DRIFT, CMD_INITIALISE, CMD_START, CMD_STOP, CMD_UPDATE, DEFAULT_PPQ, DEFAULT_QUANTUM, DEFAULT_SYNC_OPTIONS, DEFAULT_SYNC_SESSION_SAMPLE_WINDOW, DEFAULT_TIMER_OPTIONS, EVENT_READY, EVENT_STARTING, EVENT_STOPPING, EVENT_TICK, MAX_PPQ, MICROSECONDS_PER_MINUTE, NetworkSession, PPQ_OPTIONS, RollingTimeWorkerWrapper, SECONDS_PER_MINUTE, SetIntervalWorkerWrapper, SetTimeoutWorkerWrapper, SyncSession, TIMER_TYPES, TIMER_TYPE_AUDIO_CONTEXT, TIMER_TYPE_AUDIO_WORKLET, TIMER_TYPE_ELASTIC_AUDIO_WORKLET, TIMER_TYPE_OPTIONS, TIMER_TYPE_ROLLING, TIMER_TYPE_SET_INTERVAL, TIMER_TYPE_SET_TIMEOUT, Ticks, Timer, Transport, WORKLET_TIMER_TYPES, WebRTCSyncController, convertBPMToPeriod, convertMIDIClockIntervalToBPM, convertPeriodToBPM, createTimer, createWebRTCSyncController, formatTimeStampFromSeconds, getTimer, getTimerTypeDescription, isNetworkTransport, isPPQ, isQuantum, isValidTimerType, isWorkletTimerType, networkTickTime, positionAt, resetTimer, secondsToTicks, setTimeBetween, startTimer, stopTimer, tapTempo, tapTempoQuick };
 
 //# sourceMappingURL=index.js.map

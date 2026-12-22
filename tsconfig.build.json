@@ -10,5 +10,5 @@
     "allowImportingTsExtensions": false
   },
   "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", "tests/**/*", "vite.config.ts", "vite.lib.config.ts", "vite.workers.config.ts", "vitest.config.ts"]
+  "exclude": ["node_modules", "dist", "tests/**/*", "src/lab.ts", "vite.config.ts", "vite.lib.config.ts", "vite.workers.config.ts", "vitest.config.ts"]
 }

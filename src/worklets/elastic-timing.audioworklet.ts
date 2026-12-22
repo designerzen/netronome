@@ -1,3 +1,5 @@
+import gridCode from '../pulse-grid.js?raw'
+import baseCode from './timing-base.js?raw'
 /**
  * High-Resolution Clock Timer - Elastic Timing with AudioWorklet
  * Based on the worklet-clock pattern from openDAW
@@ -36,7 +38,7 @@ const getProcessorURL = async (): Promise<string> => {
 	
 	// Dynamically import and get raw code
 	const processorCode = await import('./elastic-timing.audioworklet-processor.js?raw').then(m => m.default)
-	const blob = new Blob([processorCode], { type: 'application/javascript' })
+	const blob = new Blob([gridCode, "\n", baseCode, "\n", processorCode], { type: 'application/javascript' })
 	processorURL = URL.createObjectURL(blob)
 	return processorURL
 }
@@ -337,6 +339,8 @@ export default class ElasticTimingAudioWorkletNode extends AudioWorkletNode {
 	 * Terminate and clean up resources
 	 */
 	terminate(): void {
+		this.port.close()
+		this.disconnect()
 		if (this.#hrWorker) {
 			this.#hrWorker.terminate()
 			this.#hrWorker = null

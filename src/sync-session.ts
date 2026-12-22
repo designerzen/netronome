@@ -11,6 +11,8 @@ export interface SyncEstimate {
     /** Leader clock rate relative to ours, in parts per million. */
     driftPpm: number
     sampleCount: number
+    /** Heuristic quality score in [0, 1], zero when stale. */
+    confidence: number
     locked: boolean
 }
 
@@ -107,20 +109,24 @@ export class SyncSession {
                 jitterMs: 0,
                 driftPpm: 0,
                 sampleCount: 0,
-                locked: false
+                confidence: 0, locked: false
             }
         }
 
         const fit = this.#getFit()
         const latest = this.#samples[this.#samples.length - 1].receivedAtMs
+        const fresh = nowMs === undefined || nowMs - latest <= 3000
+        const confidence = fresh ? Math.min(1, this.#samples.length / this.#minSamples)
+            / (1 + fit.jitterMs / 10 + fit.rttMs / 250) : 0
         return {
+            confidence,
             offsetMs: this.#offsetAt(fit, nowMs ?? latest),
             rttMs: fit.rttMs,
             jitterMs: fit.jitterMs,
             driftPpm: fit.slope * 1e6,
             sampleCount: this.#samples.length,
             locked: this.#samples.length >= this.#minSamples && fit.jitterMs <= 10 && fit.rttMs <= 250
-                && (nowMs === undefined || nowMs - latest <= 3000)
+                && fresh
         }
     }
 

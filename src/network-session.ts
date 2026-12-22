@@ -18,6 +18,8 @@ export interface NetworkSessionOptions {
     send: (peerId: string, message: unknown) => void
     now?: () => number
     lookaheadMs?: number
+    /** Lead time for audio callbacks, separate from the network announcement window. */
+    audioLookaheadMs?: number
     sampleWindow?: number
     minSamples?: number
     pollIntervalMs?: number
@@ -67,6 +69,9 @@ export class NetworkSession {
         this.options = options
         this.now = options.now ?? (() => performance.now())
         this.leaderId = options.leaderId
+        if (!Number.isFinite(this.lookahead)) throw new RangeError('Invalid network lookahead')
+        const lead = options.audioLookaheadMs ?? 100
+        if (!Number.isFinite(lead) || lead < 0 || lead > this.lookahead - 200) throw new RangeError('Invalid audio lookahead')
         this.latencyMs = 0
         this.outputLatencyMs = options.outputLatencyMs ?? 0
     }
@@ -74,8 +79,7 @@ export class NetworkSession {
     get currentLeaderId(): string { return this.leaderId }
     get outputLatencyMs(): number { return this.latencyMs }
     set outputLatencyMs(value: number) {
-        // Followers need about 300 ms of the lookahead for transit and the worklet's own lead.
-        const limit = this.lookahead - 300
+        const limit = this.lookahead - 200 - (this.options.audioLookaheadMs ?? 100)
         if (!Number.isFinite(value) || value < 0 || value > limit) throw new Error(`Output latency must be between 0 and ${limit} ms`)
         this.latencyMs = value
         this.updateScheduler()
@@ -86,7 +90,7 @@ export class NetworkSession {
         return this.starting ?? (this.starting = this.initialize())
     }
     private async initialize(): Promise<void> {
-        const scheduler = this.options.scheduler ?? await createNetworkAudioScheduler(this.timer, state => this.applyTransport(state))
+        const scheduler = this.options.scheduler ?? await createNetworkAudioScheduler(this.timer, state => this.applyTransport(state), this.options.audioLookaheadMs)
         if (this.destroyed) { scheduler.destroy(); return }
         this.scheduler = scheduler
         await this.timer.loaded
@@ -225,6 +229,7 @@ export class NetworkSession {
             mode: this.isLeader ? 'network-leader' : 'network-follower',
             status: this.locked() ? 'locked' : 'probing',
             clockOffsetMs: this.offset(), clockJitterMs: estimate?.jitterMs ?? 0,
+            clockDriftPpm: estimate?.driftPpm, clockRttMs: estimate?.rttMs, clockConfidence: estimate?.confidence,
             transportRevision: this.current()?.revision, leaderTimeMs: this.now() + this.offset()
         }
         if (!this.locked()) { this.scheduler?.clear(); return }
@@ -284,7 +289,10 @@ export class NetworkSession {
                     if (existing && JSON.stringify(existing) !== JSON.stringify(state)) return
                 }
             }
-            if (this.rebasing) this.activeRevision = -1
+            if (this.rebasing) {
+                this.activeRevision = -1
+                this.scheduler?.clear()
+            }
             this.rebasing = false
             this.timeline = incoming
             peer.lastSeen = now
@@ -323,7 +331,7 @@ export class NetworkSession {
         }
         const state: NetworkTransport = { revision: ++this.sequence, playing: base?.playing ?? false,
             timestamp, position, bpm: base?.bpm ?? this.timer.BPM, swing: base?.swing ?? this.timer.swing,
-            divisions: this.timer.divisions, bars: this.timer.bars,
+            divisions: base?.divisions ?? this.timer.divisions, bars: this.timer.bars,
             quantum: base?.quantum ?? this.options.quantum ?? DEFAULT_QUANTUM, ...change }
         if (!isNetworkTransport(state)) throw new Error('Invalid shared transport')
         this.timeline = current ? [current, state] : [state]

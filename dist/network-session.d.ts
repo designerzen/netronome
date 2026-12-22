@@ -13,6 +13,8 @@ export interface NetworkSessionOptions {
     send: (peerId: string, message: unknown) => void;
     now?: () => number;
     lookaheadMs?: number;
+    /** Lead time for audio callbacks, separate from the network announcement window. */
+    audioLookaheadMs?: number;
     sampleWindow?: number;
     minSamples?: number;
     pollIntervalMs?: number;
@@ -112,6 +114,7 @@ export declare class NetworkSession {
             jitterMs: number;
             driftPpm: number;
             sampleCount: number;
+            confidence: number;
             locked: boolean;
             id: string;
         }[];

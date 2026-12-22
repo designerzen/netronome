@@ -1,2 +1,0 @@
-var a="init",s="start",t="stop",i="update",r="adjust-drift",p="starting",n="stopping",o="tick";export{i as a,o as c,t as i,a as n,p as o,s as r,n as s,r as t};
-//# sourceMappingURL=timer-event-types.js.map

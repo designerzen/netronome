@@ -23,6 +23,8 @@ export default class AudioClock {
      * as a documented lower-accuracy fallback.
      */
     getTimestampPair(): AudioClockTimestamp;
+    /** Output position only, absent while the browser is still starting. */
+    getOutputPair(): AudioClockTimestamp | undefined;
     performanceToAudioTimeSeconds(performanceTimeMs: number): number;
     audioToPerformanceTimeMs(audioTimeSeconds: number): number;
 }

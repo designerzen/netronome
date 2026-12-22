@@ -237,7 +237,7 @@ export default class Timer {
     getTransportElapsedNow(): number;
     resetTransportTiming(anchorClockTime?: number): void;
     captureTempoChangeAnchor(anchorClockTime?: number): void;
-    createTick(intervals: number, timePased: number, audioTiming?: AudioTickTiming): void;
+    createTick(intervals: number, timePassedSeconds: number, audioTiming?: AudioTickTiming, scheduledElapsed?: number): void;
     /**
      * Set the worklet as the main timing mechanism
      * @param type URL or identifier

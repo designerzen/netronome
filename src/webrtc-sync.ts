@@ -14,6 +14,8 @@ export interface WebRTCSyncControllerOptions {
     pingIntervalMs?: number
     heartbeatIntervalMs?: number
     startLookaheadMs?: number
+    audioLookaheadMs?: number
+    outputLatencyMs?: number
     resyncThresholdMs?: number
     channelLabel?: string
 }
@@ -24,6 +26,8 @@ export interface WebRTCSyncState {
     offsetMs: number
     rttMs: number
     jitterMs: number
+    confidence: number
+    driftPpm: number
     locked: boolean
 }
 
@@ -82,6 +86,7 @@ export class WebRTCSyncController {
         if (!this.session) {
             this.session = new NetworkSession(this.timer, {
                 peerId: this.role, leaderId: 'leader', lookaheadMs: this.options.startLookaheadMs,
+                audioLookaheadMs: this.options.audioLookaheadMs, outputLatencyMs: this.options.outputLatencyMs,
                 sampleWindow: this.options.sampleWindow, minSamples: this.options.minSamples,
                 pollIntervalMs: this.options.pingIntervalMs ?? this.options.heartbeatIntervalMs,
                 send: (_id, message) => {
@@ -164,10 +169,15 @@ export class WebRTCSyncController {
         this.timer.swing = current.swing
         this.session.setTransport({ bpm, swing }, effectiveLeaderTimeMs)
     }
+    setOutputLatency(ms: number) {
+        if (this.session) this.session.outputLatencyMs = ms
+        this.options.outputLatencyMs = ms
+    }
     getState(): WebRTCSyncState {
         const state = this.session?.getState()
         const peer = state?.peers[0]
         return { role: this.role, connected: this.channel?.readyState === 'open',
+            confidence: peer?.confidence ?? 0, driftPpm: peer?.driftPpm ?? 0,
             sampleCount: peer?.sampleCount ?? 0, offsetMs: peer?.offsetMs ?? 0,
             rttMs: peer?.rttMs ?? 0, jitterMs: peer?.jitterMs ?? 0, locked: peer?.locked ?? false }
     }

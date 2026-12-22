@@ -99,6 +99,9 @@ export interface TimerSyncMetadata {
     phaseErrorMs?: number
     clockOffsetMs?: number
     clockJitterMs?: number
+    clockDriftPpm?: number
+    clockRttMs?: number
+    clockConfidence?: number
     transportRevision?: number
     leaderTimeMs?: number
 }
@@ -129,9 +132,11 @@ export interface TimerCallbackEvent {
     timePassed: number
     /** Ideal transport elapsed since timer start. Live tempo changes keep this continuous and only affect future spacing. */
     expected: number
+    /** Backend elapsed minus local elapsed, in seconds. */
     drift: number
     level: number
     intervals: number
+    /** Backend elapsed minus scheduled elapsed, in seconds. */
     lag: number
     sync?: TimerSyncMetadata
     contextTimeSeconds?: number

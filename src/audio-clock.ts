@@ -39,6 +39,14 @@ export default class AudioClock {
 	 * as a documented lower-accuracy fallback.
 	 */
 	getTimestampPair(): AudioClockTimestamp {
+		return this.getOutputPair() ?? {
+			contextTime: this.audioTimeSeconds,
+			performanceTime: this.performanceTimeMs,
+		}
+	}
+
+	/** Output position only, absent while the browser is still starting. */
+	getOutputPair(): AudioClockTimestamp | undefined {
 		const timestamp = this.audioContext.getOutputTimestamp?.()
 		const contextTime = timestamp?.contextTime
 		const performanceTime = timestamp?.performanceTime
@@ -54,11 +62,6 @@ export default class AudioClock {
 				contextTime,
 				performanceTime,
 			}
-		}
-
-		return {
-			contextTime: this.audioTimeSeconds,
-			performanceTime: this.performanceTimeMs,
 		}
 	}
 

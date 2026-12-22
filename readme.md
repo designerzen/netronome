@@ -29,6 +29,38 @@ await timer.startTimer(event => console.log(event.scheduledContextTimeSeconds))
 
 `createTimer(options)` returns an independent `Timer`; use `bpm`, not an `interval` property. The module-level `startTimer(callback, intervalMs, options)`, `stopTimer`, `getTimer`, `setTimeBetween` and `resetTimer` manage a separate singleton.
 
+## Schedule music with Transport
+
+Call this from a user gesture. The example schedules eighth notes on the audio clock and sends a separate playback notification for each beat.
+
+```ts
+import { Transport } from 'netronome'
+
+const transport = new Transport({
+  bpm: 120, ppq: 96, timeSignature: [4, 4], swing: 0.15, lookaheadMs: 100
+})
+const ctx = transport.context
+const unsubscribe = transport.schedule('8n', ({ audioTime, beat }) => {
+  const osc = ctx.createOscillator()
+  const envelope = ctx.createGain()
+  osc.frequency.value = beat === 0 ? 880 : 440
+  envelope.gain.setValueAtTime(0.08, audioTime)
+  envelope.gain.exponentialRampToValueAtTime(0.001, audioTime + 0.035)
+  osc.connect(envelope).connect(ctx.destination)
+  osc.start(audioTime)
+  osc.stop(audioTime + 0.04)
+})
+transport.onBeat(({ bar, beat }) => console.log(bar + 1, beat + 1))
+await transport.start()
+transport.setTempo(140, { at: 'next-bar' })
+// On teardown, call unsubscribe() and await transport.destroy()
+```
+
+- `schedule` accepts whole through 64th notes (`1n` to `64n`) when representable at the configured PPQ. Bar and beat are zero-based. Position is in quarter notes. The time signature denominator defines a beat.
+- `setTempo` and `setSwing` affect the next unscheduled pulse by default. Pass `{ at: 'next-bar' }` to queue a change. `setPPQ` takes effect at a bar boundary while playing. Swing from 0 to 1 delays the offbeat eighth by that fraction of an eighth and keeps each quarter the same length.
+- Use `audioTime` in seconds for Web Audio playback. The scheduling callback runs early. `onBeat` is for UI updates and coalesces missed notifications. A stall beyond the lookahead can skip unscheduled notes. Increase lookahead for heavier workloads.
+- `stop()` stops dispatch. Already scheduled audio belongs to the caller. A new start begins at bar zero. Supply `context` to share an AudioContext. Only internally created contexts are closed by `destroy()`.
+
 ## Clock and transport contracts
 
 [TimerOptions and callback types](src/timer-interfaces.ts), [defaults](src/timer-options.ts), [Timer](src/timer.ts) and [AudioTimer](src/timer-audio.ts) define the current API.
@@ -43,6 +75,16 @@ await timer.startTimer(event => console.log(event.scheduledContextTimeSeconds))
 ## Shared clocks and rooms
 
 [SyncSession](src/sync-session.ts) estimates clock offsets. [NetworkSession](src/network-session.ts) coordinates a leader/follower transport with lookahead scheduling, revisions, transport proposals and latency compensation. The host supplies peer IDs and message routing via `send`; the library does not create Harmoneasy's room UI or choose player parts. [WebRTC synchronization](src/webrtc-sync.ts) supplies additional transport helpers. See [network timeline types](src/network-timeline.ts) for beat positions and quantum semantics.
+
+The network announcement window (`lookaheadMs`, default 600 ms) is separate from the worklet lead (`audioLookaheadMs`, default 100 ms). Reserve 200 ms for network transit when setting the worklet lead and `outputLatencyMs` together. The latter compensates for extra device delay. The demo's sync panel lets you compare four clicks across connected devices and adjust the late device manually.
+
+Peer estimates include offset, round trip and jitter in milliseconds, drift in ppm, lock status and a confidence score. Confidence combines sample count, jitter and round trip on a 0–1 scale. It drops to zero when stale and is a heuristic, not a probability. The peer offset graph compares clock origins. It does not measure acoustic alignment.
+
+## Timing lab
+
+Run `pnpm dev`, then follow **Compare backends in the timing lab**. Choose BPM, pulses per quarter, duration and a repeatable amount of main-thread load. The lab runs six timers together. It reports callback arrival jitter, drift relative to the first callback, sequence gaps and repetitions. Inspect the distribution and the latest 32 arrival times, or export the raw samples and summary as JSON. Callback delivery includes browser scheduling delays. For audio-grid precision use the deterministic processor tests.
+
+Run `pnpm type-check`, `pnpm exec vitest run` and `pnpm build`. Install Chromium with `pnpm exec playwright install chromium` and run `pnpm test:timing` to exercise the built demo and package. CI runs these checks before deployment.
 
 ## Demo and development
 

@@ -1,3 +1,5 @@
+import gridCode from '../pulse-grid.js?raw'
+import baseCode from './timing-base.js?raw'
 // Interface type for message structure - TypeScript only, stripped from output
 type TimingMessage = {
 	command?: string
@@ -21,7 +23,7 @@ let processorURL: string | null = null
 
 const getProcessorURL = (): string => {
 	if (!processorURL) {
-		const blob = new Blob([PROCESSOR_CODE], { type: 'application/javascript' })
+		const blob = new Blob([gridCode, "\n", baseCode, "\n", PROCESSOR_CODE], { type: 'application/javascript' })
 		processorURL = URL.createObjectURL(blob)
 	}
 	return processorURL
@@ -109,7 +111,8 @@ export default class TimingAudioWorkletNode extends AudioWorkletNode {
 	 * PUBLIC: To match other Worker style APIs
 	 */
 	terminate(): void {
-		// FIXME: 
+		this.port.close()
+		this.disconnect()
 	}
 
 	onMessageReceived(event: MessageEvent<TimingMessage>): void {

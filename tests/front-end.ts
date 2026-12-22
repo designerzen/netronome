@@ -17,6 +17,7 @@ import {
 } from '../src/timer-types'
 
 interface TimerEvent {
+    scheduledContextTimeSeconds?: number
     timePassed: number
     elapsed: number
     expected: number
@@ -437,7 +438,7 @@ initTheme()
 
 // ===== METRONOME SOUND =====
 
-const playMetronomeBeep = (frequency: number = 880, duration: number = 100) => {
+const playMetronomeBeep = (frequency: number = 880, duration: number = 100, scheduled?: number) => {
     try {
         // Initialize audio context if needed
         if (!audioContext) {
@@ -456,7 +457,7 @@ const playMetronomeBeep = (frequency: number = 880, duration: number = 100) => {
             })
         }
 
-        const now = audioContext.currentTime
+        const now = Math.max(audioContext.currentTime, scheduled ?? 0)
         const oscillator = audioContext.createOscillator()
         const gainNode = audioContext.createGain()
 
@@ -483,7 +484,7 @@ const testAudioBeep = () => {
 }
 
 // Play a short tick sound
-const playTickSound = (frequency: number = 1200, duration: number = 30) => {
+const playTickSound = (frequency: number = 1200, duration: number = 30, scheduled?: number) => {
     if (!tickAudioEnabled) return
     try {
         if (!audioContext) {
@@ -496,7 +497,7 @@ const playTickSound = (frequency: number = 1200, duration: number = 30) => {
             audioContext.resume().catch(() => {})
         }
 
-        const now = audioContext.currentTime
+        const now = Math.max(audioContext.currentTime, scheduled ?? 0)
         const oscillator = audioContext.createOscillator()
         const gainNode = audioContext.createGain()
 
@@ -949,7 +950,7 @@ const startTimer = async (timerId: string) => {
             lastJitterMs: 0
         }
 
-        const callback = ({ timePassed, elapsed, expected, drift, lag }: TimerEvent) => {
+        const callback = ({ timePassed, elapsed, expected, drift, lag, scheduledContextTimeSeconds }: TimerEvent) => {
             const errorMs = Math.abs(timePassed - expected) * 1000
             stats.ticks++
             stats.lags.push(lag)
@@ -962,7 +963,7 @@ const startTimer = async (timerId: string) => {
 
             // Play metronome sound if enabled
             if (config.metronomeEnabled) {
-                playMetronomeBeep(880, 100)
+                playMetronomeBeep(880, 100, scheduledContextTimeSeconds)
             }
 
             multiTimerManager.addData({
@@ -990,7 +991,7 @@ const startTimer = async (timerId: string) => {
 
             registerTickOrder(timerId, config.color)
 
-            playTickSound()
+            playTickSound(1200, 30, scheduledContextTimeSeconds)
 
             // Update UI if this timer is selected
             if (selectedTimerId === timerId) {
@@ -1116,6 +1117,25 @@ const pollSyncSignals = async (serverUrl: string, roomId: string, peerId: string
     return response.json() as Promise<{ signals: SignalingEnvelope[] }>
 }
 
+const extraDelay = document.querySelector<HTMLInputElement>('#extra-delay')!
+const alignment = document.querySelector<HTMLElement>('#alignment')!
+const latencyInfo = document.querySelector<HTMLElement>('#latency-info')!
+const compensation = () => Math.min(300, Math.max(0, extraDelay.valueAsNumber || 0))
+extraDelay.onchange = () => {
+    extraDelay.value = String(compensation())
+    syncUiState.controller?.setOutputLatency(compensation())
+}
+document.querySelector<HTMLButtonElement>('#check-delay')!.onclick = async () => {
+    const context = await ensureAudioContext()
+    const pair = context.getOutputTimestamp?.()
+    const lead = (syncUiState.controller?.getState().offsetMs ?? 0)
+    const offset = syncUiState.role === 'follower' ? lead : 0
+    const origin = pair?.performanceTime ? pair.performanceTime - pair.contextTime * 1000 : performance.now() - context.currentTime * 1000
+    const first = Math.ceil((performance.now() + offset + 500) / 500) * 500
+    for (let i = 0; i < 4; i++) playMetronomeBeep(880, 40, (first + i * 500 - offset - origin - compensation()) / 1000)
+    latencyInfo.textContent = 'Browser output latency ' + (context.outputLatency == null ? 'unavailable' : (context.outputLatency * 1000).toFixed(1) + ' ms')
+}
+
 const buildSyncController = async (timerId: string, role: WebRTCSyncRole) => {
     const timer = await ensureRuntimeTimer(timerId)
     const running = runningTimers.get(timerId)
@@ -1124,8 +1144,18 @@ const buildSyncController = async (timerId: string, role: WebRTCSyncRole) => {
         await stopTimer(timerId)
     }
 
-    const controller = createWebRTCSyncController(timer, { role })
+    timer.audioContext ??= await ensureAudioContext()
+    if (!timer.callback) timer.setCallback(event => {
+        if (multiTimerManager.getTimer(timerId)?.metronomeEnabled && event.divisionsElapsed === 0)
+            playMetronomeBeep(880, 40, event.scheduledContextTimeSeconds)
+        playTickSound(1200, 30, event.scheduledContextTimeSeconds)
+    })
+    const controller = createWebRTCSyncController(timer, { role, outputLatencyMs: compensation() })
     controller.onStateChange = (state) => {
+        alignment.hidden = !state.connected
+        const scale = Math.max(20, Math.ceil(Math.abs(state.offsetMs) / 10) * 10)
+        alignment.querySelector('i')!.style.left = (50 + state.offsetMs * 50 / scale) + '%'
+        alignment.querySelector('output')!.textContent = `${state.offsetMs.toFixed(2)} ms (±${scale} ms scale) · ${state.driftPpm.toFixed(1)} ppm drift · ${Math.round(state.confidence * 100)}% confidence`
         if (state.connected && state.locked) {
             setScanPhase('locked', `offset ${state.offsetMs.toFixed(2)}ms · rtt ${state.rttMs.toFixed(2)}ms · jitter ${state.jitterMs.toFixed(2)}ms`)
             return
@@ -1337,6 +1367,7 @@ const disconnectSyncController = async (statusMessage: string = 'Disconnected') 
         }
     }
 
+    alignment.hidden = true
     syncUiState.controller = null
     syncUiState.roomId = null
     syncUiState.peerId = null
