@@ -256,6 +256,7 @@ var Epoch = class Epoch {
 var TIMER_TYPE_AUDIO_CONTEXT = "audio-context";
 var TIMER_TYPE_AUDIO_WORKLET = "audio-worklet";
 var TIMER_TYPE_ELASTIC_AUDIO_WORKLET = "elastic-audio-worklet";
+var DEFAULT_TIMER_TYPE = TIMER_TYPE_ELASTIC_AUDIO_WORKLET;
 var TIMER_TYPE_ROLLING = "rolling";
 var TIMER_TYPE_SET_INTERVAL = "set-interval";
 var TIMER_TYPE_SET_TIMEOUT = "set-timeout";
@@ -304,7 +305,7 @@ var DEFAULT_TIMER_OPTIONS = {
 	divisions: 24,
 	bpm: 90,
 	contexts: null,
-	type: TIMER_TYPE_AUDIO_WORKLET,
+	type: DEFAULT_TIMER_TYPE,
 	callback: null,
 	sync: DEFAULT_SYNC_OPTIONS,
 	synch: true
@@ -1422,12 +1423,11 @@ var AudioTimer = class extends Timer {
 	}
 	/**
 	* Create an AudioTimer with an AudioContext
-	* Uses AudioWorklet timing if available, falls back to AudioContext worker
 	* @param audioContext The AudioContext to use for accurate timing
-	* @param timerType If true, attempts to use AudioWorklet (recommended). If false, uses AudioContext worker.
+	* @param timerType Omit or pass true for the elastic worklet, false for the AudioContext worker, or specify an engine.
 	*/
 	constructor(audioContext, timerType = true) {
-		const resolvedTimerType = typeof timerType === "boolean" ? timerType ? TIMER_TYPE_AUDIO_WORKLET : TIMER_TYPE_AUDIO_CONTEXT : timerType;
+		const resolvedTimerType = typeof timerType === "boolean" ? timerType ? DEFAULT_TIMER_TYPE : TIMER_TYPE_AUDIO_CONTEXT : timerType;
 		const timerOptions = {
 			audioContext,
 			...DEFAULT_AUDIO_TIMER_OPTIONS,
@@ -2435,6 +2435,6 @@ var Transport = class {
 		if (this.ownsContext && this.context.state !== "closed") await this.context.close();
 	}
 };
-export { AudioClock, AudioContextWorkerWrapper, AudioTimer, CMD_ADJUST_DRIFT, CMD_INITIALISE, CMD_START, CMD_STOP, CMD_UPDATE, DEFAULT_PPQ, DEFAULT_QUANTUM, DEFAULT_SYNC_OPTIONS, DEFAULT_SYNC_SESSION_SAMPLE_WINDOW, DEFAULT_TIMER_OPTIONS, EVENT_READY, EVENT_STARTING, EVENT_STOPPING, EVENT_TICK, MAX_PPQ, MICROSECONDS_PER_MINUTE, NetworkSession, PPQ_OPTIONS, RollingTimeWorkerWrapper, SECONDS_PER_MINUTE, SetIntervalWorkerWrapper, SetTimeoutWorkerWrapper, SyncSession, TIMER_TYPES, TIMER_TYPE_AUDIO_CONTEXT, TIMER_TYPE_AUDIO_WORKLET, TIMER_TYPE_ELASTIC_AUDIO_WORKLET, TIMER_TYPE_OPTIONS, TIMER_TYPE_ROLLING, TIMER_TYPE_SET_INTERVAL, TIMER_TYPE_SET_TIMEOUT, Ticks, Timer, Transport, WORKLET_TIMER_TYPES, WebRTCSyncController, convertBPMToPeriod, convertMIDIClockIntervalToBPM, convertPeriodToBPM, createTimer, createWebRTCSyncController, formatTimeStampFromSeconds, getTimer, getTimerTypeDescription, isNetworkTransport, isPPQ, isQuantum, isValidTimerType, isWorkletTimerType, networkTickTime, positionAt, resetTimer, secondsToTicks, setTimeBetween, startTimer, stopTimer, tapTempo, tapTempoQuick };
+export { AudioClock, AudioContextWorkerWrapper, AudioTimer, CMD_ADJUST_DRIFT, CMD_INITIALISE, CMD_START, CMD_STOP, CMD_UPDATE, DEFAULT_PPQ, DEFAULT_QUANTUM, DEFAULT_SYNC_OPTIONS, DEFAULT_SYNC_SESSION_SAMPLE_WINDOW, DEFAULT_TIMER_OPTIONS, DEFAULT_TIMER_TYPE, EVENT_READY, EVENT_STARTING, EVENT_STOPPING, EVENT_TICK, MAX_PPQ, MICROSECONDS_PER_MINUTE, NetworkSession, PPQ_OPTIONS, RollingTimeWorkerWrapper, SECONDS_PER_MINUTE, SetIntervalWorkerWrapper, SetTimeoutWorkerWrapper, SyncSession, TIMER_TYPES, TIMER_TYPE_AUDIO_CONTEXT, TIMER_TYPE_AUDIO_WORKLET, TIMER_TYPE_ELASTIC_AUDIO_WORKLET, TIMER_TYPE_OPTIONS, TIMER_TYPE_ROLLING, TIMER_TYPE_SET_INTERVAL, TIMER_TYPE_SET_TIMEOUT, Ticks, Timer, Transport, WORKLET_TIMER_TYPES, WebRTCSyncController, convertBPMToPeriod, convertMIDIClockIntervalToBPM, convertPeriodToBPM, createTimer, createWebRTCSyncController, formatTimeStampFromSeconds, getTimer, getTimerTypeDescription, isNetworkTransport, isPPQ, isQuantum, isValidTimerType, isWorkletTimerType, networkTickTime, positionAt, resetTimer, secondsToTicks, setTimeBetween, startTimer, stopTimer, tapTempo, tapTempoQuick };
 
 //# sourceMappingURL=index.js.map

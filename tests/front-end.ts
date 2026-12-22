@@ -8,6 +8,7 @@ import QRCode from 'qrcode'
 import { prepareZXingModule, readBarcodes, type ReaderOptions, ZXING_WASM_VERSION } from 'zxing-wasm'
 import { createWebRTCSyncController, type WebRTCSyncController, type WebRTCSyncRole, type WebRTCSyncSignal, type WebRTCSessionBundle } from '../src/webrtc-sync.ts'
 import {
+    DEFAULT_TIMER_TYPE,
     TIMER_TYPE_AUDIO_CONTEXT,
     TIMER_TYPE_AUDIO_WORKLET,
     TIMER_TYPE_ELASTIC_AUDIO_WORKLET,
@@ -190,7 +191,7 @@ const renderTimerTypeOptions = (selectedType: TimerType) => {
     }).join('')
 }
 
-const populateTimerTypeSelect = (select: HTMLSelectElement | null, selectedType: TimerType = TIMER_TYPE_AUDIO_CONTEXT) => {
+const populateTimerTypeSelect = (select: HTMLSelectElement | null, selectedType: TimerType = DEFAULT_TIMER_TYPE) => {
     if (!select) {
         return
     }
@@ -1726,7 +1727,7 @@ if (createTimerBtn) {
     newTimerNameInput.value = ''
     syncBpmControls(120)
     syncSwingControls(0)
-    populateTimerTypeSelect(newTimerWorkerSelect, TIMER_TYPE_AUDIO_CONTEXT)
+    populateTimerTypeSelect(newTimerWorkerSelect)
     newTimerMetronomeCheckbox.checked = false
 
     renderTimersList()
@@ -1855,7 +1856,7 @@ const initApp = () => {
     }
 
     // Render initial state
-    populateTimerTypeSelect(newTimerWorkerSelect, TIMER_TYPE_AUDIO_CONTEXT)
+    populateTimerTypeSelect(newTimerWorkerSelect)
     renderTimersList()
     initTheme()
     syncSwingControls(0)

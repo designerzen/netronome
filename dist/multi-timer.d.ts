@@ -2,7 +2,7 @@
  * Multi-Timer Manager
  * Manages multiple timers running simultaneously with individual configurations
  */
-import { type TimerType } from '../src/timer-types';
+import { type TimerType } from './timer-types';
 export interface MultiTimerConfig {
     id: string;
     bpm: number;

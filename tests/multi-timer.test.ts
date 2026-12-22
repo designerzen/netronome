@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { MultiTimerManager } from '../src/multi-timer.ts'
 import { MultiTimerChart } from '../src/multi-timer-chart.ts'
-import { TIMER_TYPE_AUDIO_CONTEXT, TIMER_TYPE_ROLLING } from '../src/timer-types'
+import { TIMER_TYPE_ELASTIC_AUDIO_WORKLET, TIMER_TYPE_ROLLING } from '../src/timer-types'
 
 // Skip chart tests if running in Node environment (without DOM)
 const skipChartTests = typeof document === 'undefined'
@@ -50,7 +50,7 @@ describe('MultiTimerManager', () => {
             const timerId = manager.addTimer({})
             const timer = manager.getTimer(timerId)
             expect(timer?.bpm).toBe(120)
-            expect(timer?.workerType).toBe(TIMER_TYPE_AUDIO_CONTEXT)
+            expect(timer?.workerType).toBe(TIMER_TYPE_ELASTIC_AUDIO_WORKLET)
             expect(timer?.name).toMatch(/^Timer \d+$/)
         })
     })

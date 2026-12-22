@@ -21,7 +21,7 @@ import { AudioTimer } from "netronome"
 
 const context = new AudioContext()
 await context.resume()
-const timer = new AudioTimer(context, true)
+const timer = new AudioTimer(context)
 timer.BPM = 120
 await timer.startTimer(event => console.log(event.scheduledContextTimeSeconds))
 // On teardown: await timer.stopTimer(); await context.close()
@@ -65,7 +65,7 @@ transport.setTempo(140, { at: 'next-bar' })
 
 [TimerOptions and callback types](src/timer-interfaces.ts), [defaults](src/timer-options.ts), [Timer](src/timer.ts) and [AudioTimer](src/timer-audio.ts) define the current API.
 
-- Defaults are 90 BPM, 24 divisions, 16 bars, audio-worklet timing and local-grid synchronisation. Timer types also include elastic audio-worklet, audio-context, rolling, set-interval and set-timeout; use exported constants.
+- Defaults are 90 BPM, 24 divisions, 16 bars, `elastic-audio-worklet` timing and local-grid synchronisation. Supply an AudioContext for worklet timing. To select the standard worklet explicitly, use `new AudioTimer(context, 'audio-worklet')`.
 - `divisions` defaults to 24 ticks per quarter note for MIDI clock. Legacy counters wrap `divisionsElapsed` at `divisions`; their `bar` labels do not establish a four-quarter-note musical bar. Network transport has a separate beat-position and quantum contract.
 - `Timer.now` uses its clock's units; `AudioTimer.now` and `audioTimeSeconds` use AudioContext seconds. `performanceTimeMs` and the audio/performance conversion helpers explicitly use milliseconds. Keep scheduling in one clock domain.
 - Use callback fields such as `scheduledContextTimeSeconds` for scheduled audio when supplied. `expected` remains transport-continuous across live tempo changes; tempo changes affect future spacing.

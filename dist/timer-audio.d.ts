@@ -24,9 +24,8 @@ export default class AudioTimer extends Timer {
     get clockUnitsToSecondsScale(): number;
     /**
      * Create an AudioTimer with an AudioContext
-     * Uses AudioWorklet timing if available, falls back to AudioContext worker
      * @param audioContext The AudioContext to use for accurate timing
-     * @param timerType If true, attempts to use AudioWorklet (recommended). If false, uses AudioContext worker.
+     * @param timerType Omit or pass true for the elastic worklet, false for the AudioContext worker, or specify an engine.
      */
     constructor(audioContext: AudioContext, timerType?: TimerType | boolean);
     /**

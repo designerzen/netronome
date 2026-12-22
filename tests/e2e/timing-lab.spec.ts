@@ -5,7 +5,9 @@ test('all six backends deliver measured ticks and export their samples', async (
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
     await page.goto('./')
+    await expect(page.locator('#new-timer-worker')).toHaveValue('elastic-audio-worklet')
     await page.locator('a[href$="lab.html"]').click()
+    await expect(page.locator('#focus')).toHaveValue('elastic-audio-worklet')
     await page.locator('#duration').selectOption('5')
     await page.locator('#run').click()
     await expect(page.locator('#status')).toContainText('Complete', { timeout: 12000 })

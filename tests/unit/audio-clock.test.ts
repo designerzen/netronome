@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import AudioClock from '../../src/audio-clock'
+import Timer from '../../src/timer'
 import AudioTimer from '../../src/timer-audio'
 
 const createContext = ({
@@ -54,6 +55,23 @@ describe('AudioClock', () => {
 })
 
 describe('AudioTimer initialization', () => {
+	it('defaults to the elastic worklet and honors an explicit standard worklet', async () => {
+		const context = createContext()
+		const load = vi.spyOn(Timer.prototype, 'setTimingWorklet').mockResolvedValue(null)
+		try {
+			for (const timer of [new Timer({ audioContext: context }), new AudioTimer(context), new AudioTimer(context, true)]) {
+				await timer.loaded
+				expect(timer.options.type).toBe('elastic-audio-worklet')
+			}
+			await new AudioTimer(context, 'audio-worklet').loaded
+			expect(load.mock.calls.map(([type]) => type)).toEqual([
+				'elastic-audio-worklet', 'elastic-audio-worklet', 'elastic-audio-worklet', 'audio-worklet'
+			])
+		} finally {
+			load.mockRestore()
+		}
+	})
+
 	it('installs the AudioContext before applying the default BPM', () => {
 		const context = createContext({ currentTime: 12 })
 		const setTimingWorklet = vi

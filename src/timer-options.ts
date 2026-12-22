@@ -1,5 +1,5 @@
 import type { TimerOptions, TimerSyncOptions } from "./timer-interfaces"
-import { TIMER_TYPE_AUDIO_WORKLET } from "./timer-types"
+import { DEFAULT_TIMER_TYPE } from "./timer-types"
 
 // Re-export for backward compatibility
 export type { TimerOptions }
@@ -24,8 +24,7 @@ export const DEFAULT_TIMER_OPTIONS: TimerOptions = {
 
     contexts: null,
 
-    // Use audio-worklet by default (doesn't need external worker file)
-    type: TIMER_TYPE_AUDIO_WORKLET,
+    type: DEFAULT_TIMER_TYPE,
 
     callback: null,
 

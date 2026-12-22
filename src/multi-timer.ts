@@ -3,7 +3,7 @@
  * Manages multiple timers running simultaneously with individual configurations
  */
 
-import { TIMER_TYPE_AUDIO_CONTEXT, type TimerType } from '../src/timer-types'
+import { DEFAULT_TIMER_TYPE, type TimerType } from './timer-types'
 
 export interface MultiTimerConfig {
     id: string
@@ -56,7 +56,7 @@ export class MultiTimerManager {
             bpm: config.bpm || 120,
             swing: config.swing ?? 0,
             name: config.name || `Timer ${this.timers.size + 1}`,
-            workerType: config.workerType || TIMER_TYPE_AUDIO_CONTEXT,
+            workerType: config.workerType || DEFAULT_TIMER_TYPE,
             color,
             metronomeEnabled: config.metronomeEnabled || false
         }

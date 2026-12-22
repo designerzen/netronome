@@ -6,6 +6,7 @@
 export const TIMER_TYPE_AUDIO_CONTEXT = 'audio-context'
 export const TIMER_TYPE_AUDIO_WORKLET = 'audio-worklet'
 export const TIMER_TYPE_ELASTIC_AUDIO_WORKLET = 'elastic-audio-worklet'
+export const DEFAULT_TIMER_TYPE = TIMER_TYPE_ELASTIC_AUDIO_WORKLET
 export const TIMER_TYPE_ROLLING = 'rolling'
 export const TIMER_TYPE_SET_INTERVAL = 'set-interval'
 export const TIMER_TYPE_SET_TIMEOUT = 'set-timeout'

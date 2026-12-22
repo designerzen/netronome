@@ -1,5 +1,5 @@
 import Timer from './timer'
-import { TIMER_TYPE_OPTIONS, type TimerType } from './timer-types'
+import { DEFAULT_TIMER_TYPE, TIMER_TYPE_OPTIONS, type TimerType } from './timer-types'
 import { PPQ_OPTIONS } from './ppq'
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -14,7 +14,7 @@ const save = el<HTMLButtonElement>('save')
 const settings = el<HTMLFieldSetElement>('settings')
 for (const ppq of PPQ_OPTIONS) el<HTMLSelectElement>('resolution').add(new Option(String(ppq)))
 for (const type of TIMER_TYPE_OPTIONS) focus.add(new Option(type))
-focus.value = 'audio-worklet'
+focus.value = DEFAULT_TIMER_TYPE
 
 type Sample = { tick: number; expectedMs: number; receivedMs: number; jitterMs: number }
 class Series {

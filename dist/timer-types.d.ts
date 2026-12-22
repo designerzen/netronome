@@ -5,6 +5,7 @@
 export declare const TIMER_TYPE_AUDIO_CONTEXT = "audio-context";
 export declare const TIMER_TYPE_AUDIO_WORKLET = "audio-worklet";
 export declare const TIMER_TYPE_ELASTIC_AUDIO_WORKLET = "elastic-audio-worklet";
+export declare const DEFAULT_TIMER_TYPE = "elastic-audio-worklet";
 export declare const TIMER_TYPE_ROLLING = "rolling";
 export declare const TIMER_TYPE_SET_INTERVAL = "set-interval";
 export declare const TIMER_TYPE_SET_TIMEOUT = "set-timeout";

@@ -1,7 +1,7 @@
 import Timer from "./timer"
 
 import AudioClock from './audio-clock'
-import { TIMER_TYPE_AUDIO_CONTEXT, TIMER_TYPE_AUDIO_WORKLET, isWorkletTimerType, type TimerType } from './timer-types'
+import { DEFAULT_TIMER_TYPE, TIMER_TYPE_AUDIO_CONTEXT, isWorkletTimerType, type TimerType } from './timer-types'
 import type { AudioTimerOptions } from './timer-interfaces'
 
 const DEFAULT_AUDIO_TIMER_OPTIONS: AudioTimerOptions = {
@@ -54,13 +54,12 @@ export default class AudioTimer extends Timer {
 	
 	/**
 	 * Create an AudioTimer with an AudioContext
-	 * Uses AudioWorklet timing if available, falls back to AudioContext worker
 	 * @param audioContext The AudioContext to use for accurate timing
-	 * @param timerType If true, attempts to use AudioWorklet (recommended). If false, uses AudioContext worker.
+	 * @param timerType Omit or pass true for the elastic worklet, false for the AudioContext worker, or specify an engine.
 	 */
 	constructor(audioContext: AudioContext, timerType: TimerType | boolean = true){
 		const resolvedTimerType = typeof timerType === 'boolean'
-			? (timerType ? TIMER_TYPE_AUDIO_WORKLET : TIMER_TYPE_AUDIO_CONTEXT)
+			? (timerType ? DEFAULT_TIMER_TYPE : TIMER_TYPE_AUDIO_CONTEXT)
 			: timerType
 		const timerOptions: AudioTimerOptions = {
 			audioContext,
