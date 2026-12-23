@@ -14,7 +14,7 @@ Use `pnpm test:e2e:ui` for the interactive runner. Set `TEST_DEV=1` to test the 
 | File | Covers |
 |------|--------|
 | `package.spec.ts` | The published files in `dist/`: engine fallback, intervals, sync, underruns, dropped notes and teardown. Runs in all three browsers. |
-| `audio-start.spec.ts` | How long the runner's Firefox and WebKit take to start audio, and when the first tick arrives. Runs only in CI. |
+| `audio-start.spec.ts` | Whether the audio clock of the runner's Firefox and WebKit stalls when a timer, a plain worklet or an oscillator is added. Runs only in CI. |
 | `timing-lab.spec.ts` | All six engines, 960 PPQ under load, network pulses from the built package |
 | `demo.spec.ts` | Studio, multi-timer and phone layouts |
 | `accuracy-under-duress.spec.ts` | Tick delivery and recovery when the page blocks |

@@ -13,53 +13,62 @@ test.beforeEach(async ({ page }) => {
     await page.locator('h1').first().click()
 })
 
-test('the first tick follows the audio clock', async ({ page, browser }) => {
-    const runs = await page.evaluate(async () => {
-        const { AudioTimer } = await import('/pkg/index.js' as string)
-        const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
-        const measure = async (settle: number) => {
+// Only the last uses netronome. The others show what the browser does by itself.
+for (const kind of ['nothing', 'oscillator', 'plain worklet', 'netronome'] as const) {
+    test(`the audio clock keeps running after adding: ${kind}`, async ({ page, browser }) => {
+        const result = await page.evaluate(async kind => {
+            const { AudioTimer } = await import('/pkg/index.js' as string)
+            const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
             const context = new AudioContext()
             const began = performance.now()
             const since = () => Math.round(performance.now() - began)
-            const states: string[] = [context.state]
-            context.addEventListener('statechange', () => states.push(`${context.state}@${since()}`))
-            // Longest time the clock stood still, and when it first moved.
-            let moved = -1, last = context.currentTime, changed = 0, longestStill = 0
-            const watch = setInterval(() => {
-                if (context.currentTime === last) return
-                if (moved < 0) moved = since()
-                else longestStill = Math.max(longestStill, since() - changed)
-                last = context.currentTime
-                changed = since()
-            }, 2)
-            await context.resume()
+            await Promise.race([context.resume(), wait(5000)])
             const resumed = since()
-            await wait(settle)
-            const timer = new AudioTimer(context)
-            let ticks = 0, firstTick = -1, firstTickAudio = -1
-            const called = since()
-            await timer.startTimer((event: any) => {
-                if (ticks++) return
-                firstTick = since()
-                firstTickAudio = event.contextTimeSeconds
-            })
-            const started = since()
-            for (let i = 0; i < 80 && !ticks; i++) await wait(100)
+
+            // Every spell over 100 ms in which the clock stood still.
+            const stills: { at: number; ms: number; clock: number }[] = []
+            let last = context.currentTime, changed = since()
+            const look = (end = false) => {
+                const moved = context.currentTime !== last
+                if ((moved || end) && since() - changed > 100) stills.push({ at: changed, ms: since() - changed, clock: last })
+                if (moved) { last = context.currentTime; changed = since() }
+            }
+            const watch = setInterval(look, 2)
             await wait(1000)
+
+            const added = since()
+            let first = -1
+            const heard = () => { if (first < 0) first = since() - added }
+            let stop = async () => {}
+            const add = async () => {
+                if (kind === 'oscillator') {
+                    const oscillator = context.createOscillator()
+                    oscillator.connect(context.destination)
+                    oscillator.start()
+                } else if (kind === 'plain worklet') {
+                    const code = `registerProcessor('plain', class extends AudioWorkletProcessor {
+                        process() { if (!this.sent) this.port.postMessage(this.sent = 1); return true } })`
+                    await context.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })))
+                    const node = new AudioWorkletNode(context, 'plain')
+                    node.port.onmessage = heard
+                    node.connect(context.destination)
+                } else if (kind === 'netronome') {
+                    const timer = new AudioTimer(context)
+                    stop = () => timer.destroy()
+                    await timer.startTimer(heard)
+                }
+            }
+            await Promise.race([add(), wait(5000)])
+            const ready = since() - added
+            await wait(4000)
             clearInterval(watch)
-            const result = { settle, resumed, moved, called, started, firstTick, firstTickAudio, ticks,
-                longestStill, clock: context.currentTime, elapsed: since(), rate: context.sampleRate,
-                latency: context.baseLatency, states }
-            await timer.destroy()
-            await context.close()
-            return result
-        }
-        // The first context on a page is a cold start. The rest show whether it was a one-off.
-        return [await measure(0), await measure(0), await measure(2000)]
+            look(true)
+            const summary = { kind, resumed, added, ready, first, stills, elapsed: since(), clock: context.currentTime }
+            await Promise.race([stop(), wait(1000)])
+            void context.close()
+            return summary
+        }, kind)
+        console.log(`\n::notice title=Audio clock, ${browser.browserType().name()} ${browser.version()}::${JSON.stringify(result)}`)
+        if (kind.endsWith('worklet') || kind === 'netronome') expect(result.first).toBeGreaterThanOrEqual(0)
     })
-    for (const run of runs) {
-        console.log(`
-::notice title=Audio start-up, ${browser.browserType().name()} ${browser.version()}::${JSON.stringify(run)}`)
-    }
-    for (const { ticks } of runs) expect(ticks).toBeGreaterThan(0)
-})
+}
