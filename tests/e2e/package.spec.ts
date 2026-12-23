@@ -151,6 +151,71 @@ test('the default engine reports audio underruns', async ({ page }) => {
     if (result.lost > 50) expect(result.stalled.underruns).toBeGreaterThan(result.resumed.underruns)
 })
 
+test('accurate timers make up a dropout together', async ({ page }) => {
+    await needsWebAudio(page)
+    const result = await page.evaluate(async () => {
+        const { Timer } = await import('/pkg/index.js' as string)
+        const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+        const audioContext = new AudioContext()
+        await audioContext.resume()
+        const code = `registerProcessor('stall', class extends AudioWorkletProcessor {
+            constructor() { super(); this.port.onmessage = ({ data }) => {
+                const until = Date.now() + data; while (Date.now() < until); } }
+            process() { return true } })`
+        await audioContext.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })))
+        const stall = new AudioWorkletNode(audioContext, 'stall')
+        stall.connect(audioContext.destination)
+
+        const sync = { mode: 'local-grid', join: 'next-beat' }
+        const options = { bpm: 120, divisions: 24, audioContext, sync }
+        const last = new Map<string, any>()
+        const follow = async (name: string, timer: any, accurate: boolean) => {
+            await timer.startTimer((event: any) => last.set(name, event), { accurate, sync })
+            return timer
+        }
+        const elastic = await follow('elastic', new Timer(options), true)
+        const timers = [elastic, await follow('standard', new Timer({ ...options, type: 'audio-worklet' }), true),
+            await follow('plain', new Timer(options), false)]
+        await wait(2500)
+        // Smallest distance of each grid behind the page clock.
+        const behind = async () => {
+            const low: Record<string, number> = {}
+            for (let i = 0; i < 100; i++) {
+                for (const [name, event] of last) {
+                    const gap = performance.now() - audioContext.currentTime * 1000
+                        + (event.scheduledContextTimeSeconds - event.intervals / 48) * 1000
+                    low[name] = Math.min(low[name] ?? Infinity, gap)
+                }
+                await wait(4)
+            }
+            return low
+        }
+        const before = await behind()
+        stall.port.postMessage(400)
+        await wait(3000)
+        const after = await behind()
+        // A timer that joins after the correction lands on the corrected beat.
+        timers.push(await follow('late', new Timer(options), true))
+        await wait(1200)
+        const apart = (a: string, b: string) => {
+            const [first, second] = [a, b].map(name => last.get(name))
+                .map(event => event.scheduledContextTimeSeconds - event.intervals / 48)
+            const gap = Math.abs(first - second) % .5
+            return Math.min(gap, .5 - gap)
+        }
+        const together = [apart('elastic', 'standard'), apart('elastic', 'late')]
+        await Promise.all(timers.map(timer => timer.destroy()))
+        await audioContext.close()
+        const moved = (name: string) => after[name] - before[name]
+        return { together, elastic: moved('elastic'), standard: moved('standard'), plain: moved('plain') }
+    })
+    expect(Math.max(...result.together)).toBeLessThan(.0001)
+    // The plain timer falls behind by whatever the device lost, which is nothing on CI's simulated one.
+    expect(Math.abs(result.elastic)).toBeLessThan(20)
+    expect(Math.abs(result.standard)).toBeLessThan(20)
+    if (result.plain > 50) expect(result.elastic).toBeLessThan(result.plain / 2)
+})
+
 test('Transport accounts for every note lost to a stall', async ({ page }) => {
     await needsWebAudio(page)
     const result = await page.evaluate(async () => {

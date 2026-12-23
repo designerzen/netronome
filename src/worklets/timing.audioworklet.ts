@@ -75,6 +75,12 @@ export default class TimingAudioWorkletNode extends AudioWorkletNode {
 	{
 		super(audioContext, "timing-processor")
 		this.port.onmessage = this.onMessageReceived.bind(this)
+		audioContext.addEventListener('statechange', this.#onStateChange)
+	}
+
+	// An accurate timer must not mistake time spent suspended for a dropout.
+	#onStateChange = (): void => {
+		this.port.postMessage({ command: 'reset-health' })
 	}
 
 	/**
@@ -105,6 +111,7 @@ export default class TimingAudioWorkletNode extends AudioWorkletNode {
 	 * PUBLIC: To match other Worker style APIs
 	 */
 	terminate(): void {
+		this.context.removeEventListener('statechange', this.#onStateChange)
 		this.port.onmessage = null
 		this.port.postMessage({ command: CMD_TERMINATE })
 		this.disconnect()

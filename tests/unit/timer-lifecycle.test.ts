@@ -86,6 +86,29 @@ describe('shared grid', () => {
     })
 })
 
+describe('accurate mode', () => {
+    const run = async (accurate?: boolean) => {
+        const timer = new Timer({ bpm: 120, divisions: 4, type: TIMER_TYPE_SET_INTERVAL, accurate })
+        const seen: number[][] = []
+        await timer.start(event => seen.push([event.bar, event.divisionsElapsed]))
+        const worker = FakeWorker.all.at(-1)!
+        worker.onmessage!({ data: { event: 'starting', time: 0 } })
+        // The engine skips intervals 2 to 8 in a stall.
+        for (const intervals of [0, 1, 9]) worker.onmessage!({ data: { event: 'tick', intervals, time: intervals / 8 } })
+        return { message: worker.start, last: seen.at(-1) }
+    }
+    it('is off by default', async () => {
+        const { message, last } = await run()
+        expect(message.accurate).toBe(false)
+        expect(last).toEqual([0, 3])
+    })
+    it('keeps the bar count through skipped ticks', async () => {
+        const { message, last } = await run(true)
+        expect(message.accurate).toBe(true)
+        expect(last).toEqual([2, 2])
+    })
+})
+
 describe('destroy', () => {
     it('terminates the engine once and refuses to restart', async () => {
         const timer = new Timer({ type: TIMER_TYPE_SET_INTERVAL })

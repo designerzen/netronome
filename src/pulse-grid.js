@@ -33,6 +33,11 @@ export class PulseGrid {
         this.swing = options.swing ?? this.swing
     }
 
+    /** Bring every later tick forward, as if the grid had begun this much sooner. */
+    shift(seconds) {
+        this.anchor -= seconds
+    }
+
     get next() {
         return this.anchor + (this.index + (this.index % 2 ? this.swing : 0)
             - this.position * this.ppq) * this.period

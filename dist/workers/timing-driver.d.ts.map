@@ -1,1 +1,1 @@
-{"version":3,"file":"timing-driver.d.ts","sourceRoot":"","sources":["../../src/workers/timing-driver.ts"],"names":[],"mappings":"AAGA,kFAAkF;AAClF,wBAAgB,mBAAmB,CAAC,QAAQ,EAAE,UAAU,GAAG,SAAS,GAAG,SAAS,GAAG,eAAe,QAqDjG"}
+{"version":3,"file":"timing-driver.d.ts","sources":["../../src/workers/timing-driver.ts"],"names":[],"mappings":"AAGA,kFAAkF;AAClF,wBAAgB,mBAAmB,CAAC,QAAQ,EAAE,UAAU,GAAG,SAAS,GAAG,SAAS,GAAG,eAAe,QAqDjG"}

@@ -23,6 +23,10 @@ export default class AudioTimer extends Timer {
      */
     get clockUnitsToSecondsScale(): number;
     /**
+     * The audio clock lost this time, so count it as elapsed.
+     */
+    onClockCorrected(seconds: number): void;
+    /**
      * Create an AudioTimer with an AudioContext
      * @param audioContext The AudioContext to use for accurate timing
      * @param timerType Omit or pass true for the elastic worklet, false for the AudioContext worker, or specify an engine.

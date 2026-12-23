@@ -62,9 +62,10 @@ export default class ElasticTimingAudioWorkletNode extends AudioWorkletNode {
 		audioContext.addEventListener('statechange', this.#onStateChange)
 	}
 
-	// Time spent suspended is not an underrun.
+	// Time spent suspended is not an underrun. Reset on the way in too, so the
+	// first renders after resuming are not compared with those before.
 	#onStateChange = (): void => {
-		if (this.context.state === 'running') this.port.postMessage({ command: 'reset-health' })
+		this.port.postMessage({ command: 'reset-health' })
 	}
 
 	/**

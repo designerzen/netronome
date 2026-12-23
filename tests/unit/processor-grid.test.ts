@@ -4,22 +4,24 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { PulseGrid } from '../../src/pulse-grid.js'
 import { installTimingDriver } from '../../src/workers/timing-driver'
 
-function processor(name: string, sampleRate: number) {
+function processor(name: string, sampleRate: number, shared?: ReturnType<typeof processor>) {
     const ticks: { intervals: number; scheduledContextTimeSeconds: number }[] = []
     const messages: any[] = []
     let Processor: any
-    const clock = { wall: 0 }
+    const clock = shared?.clock ?? { wall: 0 }
     const context = vm.createContext({ PulseGrid, sampleRate, currentTime: 0, currentFrame: 0, Date: { now: () => clock.wall },
         AudioWorkletProcessor: class { port = { close() {}, postMessage: (data: any) => {
             messages.push(data)
             if (data.ticks) ticks.push(...data.ticks)
         } } },
         registerProcessor: (_: string, ctor: any) => { Processor = ctor } })
+    // Modules on one AudioContext share a global scope.
+    if (shared) context.netronomeWall = shared.context.netronomeWall
     for (const file of ['timing-base.js', name + '.audioworklet-processor.js']) {
         vm.runInContext(readFileSync(new URL('../../src/worklets/' + file, import.meta.url), 'utf8'), context)
     }
     const node = new Processor()
-    return { ticks, messages, clock,
+    return { ticks, messages, clock, context,
         send: (command: string, interval = 20, more = {}) => node.port.onmessage({ data: { command, interval, ...more } }),
         advance(frame: number): boolean {
             context.currentFrame = frame
@@ -105,6 +107,89 @@ it('counts underruns without mistaking bursts, drift or suspension for them', ()
     run(3)
     expect(last().underruns).toBe(2)
     expect(last().lostTimeMs).toBeCloseTo(65, 0)
+})
+
+describe('accurate mode', () => {
+    // Rendering in bursts, on an audio clock that loses time and runs at its own speed.
+    const session = (...nodes: ReturnType<typeof processor>[]) => {
+        const state = { frame: 0, lost: 0, speed: 1 }
+        return Object.assign(state, { run(seconds: number) {
+            for (const end = state.frame + seconds * 48000; state.frame < end; state.frame += 128) {
+                nodes[0].clock.wall = Math.floor(state.frame / 1024) * 1024 / 48 * state.speed + state.lost
+                nodes.forEach(node => node.advance(state.frame))
+            }
+        } })
+    }
+    /** How far the latest tick is from where real time puts it, in milliseconds. */
+    const error = ({ ticks, clock }: ReturnType<typeof processor>, period: number, origin = 0) =>
+        ticks.at(-1)!.intervals * period - (clock.wall - origin)
+
+    /** The largest correction so far, in seconds. Noise under a millisecond is normal. */
+    const corrected = (node: ReturnType<typeof processor>) =>
+        Math.max(0, ...node.messages.filter(m => m.event === 'corrected').map(m => Math.abs(m.offset)))
+
+    it.each(['timing', 'elastic-timing'])('makes up a dropout on the %s engine', name => {
+        const node = processor(name, 48000)
+        const plain = processor(name, 48000, node)
+        const run = session(node, plain)
+        node.send('start', 20, { accurate: true })
+        plain.send('start', 20)
+        run.run(5)
+        expect(corrected(node)).toBeLessThan(.001)
+        run.lost = 400
+        run.run(2.1)
+        expect(Math.abs(error(node, 20))).toBeLessThan(25)
+        expect(error(plain, 20)).toBeLessThan(-370)
+        // The ticks missed are skipped, and elapsed time includes them.
+        expect(new Set(node.ticks.map(t => t.intervals)).size).toBe(node.ticks.length)
+        const { expected, intervals } = node.ticks.at(-1) as any
+        expect(expected).toBeCloseTo(intervals * .02, 6)
+        expect(plain.messages.some(m => m.event === 'corrected')).toBe(false)
+    })
+    it('eases out clock drift without a jump', () => {
+        const node = processor('timing', 48000)
+        const run = session(node)
+        run.speed = 1.0002
+        node.send('start', 20, { accurate: true })
+        run.run(300)
+        // Uncorrected, five minutes at 200 ppm is 60 ms.
+        expect(Math.abs(error(node, 20))).toBeLessThan(25)
+        const times = node.ticks.map(t => t.scheduledContextTimeSeconds)
+        const gaps = times.slice(1).map((time, i) => time - times[i])
+        expect(node.ticks.at(-1)!.intervals).toBe(node.ticks.length - 1)
+        expect(Math.min(...gaps)).toBeGreaterThan(.0194)
+    })
+    it('does not take a suspension or an idle spell for a dropout', () => {
+        const node = processor('timing', 48000)
+        const run = session(node)
+        node.send('start', 20, { accurate: true })
+        run.run(3)
+        run.lost += 700
+        node.send('reset-health')
+        run.run(3)
+        node.send('stop')
+        run.lost += 300
+        run.run(1)
+        node.send('start', 20, { accurate: true })
+        run.run(3)
+        expect(corrected(node)).toBeLessThan(.001)
+    })
+    it('moves timers on one context together', () => {
+        const first = processor('timing', 48000)
+        const second = processor('elastic-timing', 48000, first)
+        const run = session(first, second)
+        first.send('start', 20, { accurate: true })
+        run.run(.5)
+        second.send('start', 20, { accurate: true, startAt: 0, startEvery: .02 })
+        run.run(3)
+        run.lost = 130
+        run.run(3)
+        const totals = [first, second].map(n => n.messages.filter(m => m.event === 'corrected').at(-1).offset)
+        expect(totals[0]).toBeCloseTo(.13, 2)
+        expect(totals[1]).toBe(totals[0])
+        expect(second.ticks.at(-1)!.scheduledContextTimeSeconds)
+            .toBeCloseTo(first.ticks.at(-1)!.scheduledContextTimeSeconds, 9)
+    })
 })
 
 it('preserves fractional beat position through PPQ and swing changes', () => {

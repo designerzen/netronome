@@ -174,6 +174,12 @@ export interface TimerOptions {
     processor?: string
     callback?: ((event: TimerCallbackEvent) => void) | null
     audioContext?: AudioContext
+    /**
+     * Keep to real time. Worklet engines move forward to make up audio dropouts and
+     * follow clock drift, and every engine keeps its bar count when ticks are skipped.
+     * Applies from the next start. Defaults to false.
+     */
+    accurate?: boolean
     sync?: TimerSyncOptions
     synch?: boolean
 }

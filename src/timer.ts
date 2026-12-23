@@ -5,7 +5,7 @@
  */
 import {
     CMD_START, CMD_STOP, CMD_UPDATE,
-    EVENT_READY, EVENT_STARTING, EVENT_STOPPING, EVENT_TICK
+    EVENT_CORRECTED, EVENT_READY, EVENT_STARTING, EVENT_STOPPING, EVENT_TICK
 } from './timer-event-types'
 
 import { tapTempoQuick } from './tap-tempo'
@@ -45,7 +45,14 @@ const normalizeSyncOptions = (options: TimerOptions, fallback: TimerSyncOptions 
 
 // Where the page clock sits on each audio clock. Readings differ by up to a device buffer,
 // so the first synchronised timer takes one and the rest join it until all have stopped.
-const contextGrids = new WeakMap<BaseAudioContext, { origin: number; timers: Set<Timer> }>()
+interface ContextGrid {
+    origin: number
+    timers: Set<Timer>
+    /** Correction its first accurate timer began with, then how far they have moved since. */
+    offset?: number
+    corrected: number
+}
+const contextGrids = new WeakMap<BaseAudioContext, ContextGrid>()
 
 // Re-export interfaces for external use
 
@@ -147,7 +154,7 @@ export default class Timer {
     #requestedType: TimerOptions['type']
     #attaching?: Promise<void>
     #destroyed: boolean = false
-    #leaveGrid?: () => void
+    #grid?: ContextGrid
 
     // Epoch synchronization
     #epoch: Epoch = Epoch.getInstance()
@@ -715,6 +722,24 @@ export default class Timer {
         this.#transportAnchorClockTime = anchorClockTime
     }
 
+    /** Count ticks the engine left out, so beats and bars stay on the grid. */
+    #skipDivisions(skipped: number): void {
+        if (skipped <= 0) return
+        const divisions = this.divisionsElapsed + skipped
+        const bars = Math.floor(divisions / this.divisions)
+        this.divisionsElapsed = divisions % this.divisions
+        this.totalBarsElapsed += bars
+        this.currentBar = (this.currentBar + bars) % this.bars
+    }
+
+    /**
+     * An accurate worklet moved its grid forward to follow real time
+     * @param seconds how far it moved
+     */
+    onClockCorrected(_seconds: number): void {
+        // This clock already keeps real time.
+    }
+
     createTick(
         intervals: number,
         timePassedSeconds: number,
@@ -732,6 +757,7 @@ export default class Timer {
         const drift = timePassed - this.timeElapsed * this.clockUnitsToSecondsScale
         const level = Math.floor(timePassed / this.getCurrentPeriodInSeconds())
         if (this.#running) {
+            if (this.#options.accurate) this.#skipDivisions(intervals - this.#lastTickIntervals - 1)
             this.#lastTickIntervals = intervals
             this.#transportAnchorExpected = expected
             this.#transportAnchorClockTime = this.now
@@ -1007,6 +1033,12 @@ export default class Timer {
                     this.#pausedAt = null;
                     this.#transportAnchorClockTime = begins;
                     this.#running = true;
+                    if (this.#grid && data.offset !== undefined) this.#grid.offset ??= data.offset;
+                    break;
+
+                case EVENT_CORRECTED:
+                    this.onClockCorrected(data.shift);
+                    if (this.#grid) this.#grid.corrected = data.offset - (this.#grid.offset ?? 0);
                     break;
 
                 case EVENT_TICK:
@@ -1053,7 +1085,7 @@ export default class Timer {
      */
     disconnectWorker(worker: TimingHandler, setStopped: boolean = true): void {
         if (!worker) return
-        this.#leaveGrid?.();
+        this.#grid?.timers.delete(this);
         (worker as any).onmessage = (e: MessageEvent<any>) => {
             const data = e.data as Record<string, unknown>
             switch (data.event) {
@@ -1169,6 +1201,7 @@ export default class Timer {
             ppq: this.divisions, swing: this.swingOffset,
             time: currentTime,
             interval: this.period,
+            accurate: Boolean(this.#options.accurate),
             ...this.#joinGrid()
         }
 
@@ -1185,6 +1218,7 @@ export default class Timer {
     /** Work out when this start should land on the shared grid. */
     #joinGrid(): { startAt?: number; startEvery?: number } {
         this.#synchronizationOffset = 0
+        this.#grid = undefined
         const { mode, join, beatsPerBar } = this.syncOptions
         // Network sessions schedule their own starts.
         if (join === 'immediate' || (mode !== 'local-grid' && mode !== 'system-epoch-grid')) return {}
@@ -1205,12 +1239,13 @@ export default class Timer {
         const { context } = handler
         let grid = contextGrids.get(context)
         if (!grid?.timers.size) {
-            grid = { origin: context.currentTime - page / 1000, timers: new Set() }
+            grid = { origin: context.currentTime - page / 1000, timers: new Set(), corrected: 0 }
             contextGrids.set(context, grid)
         }
         grid.timers.add(this)
-        this.#leaveGrid = () => grid.timers.delete(this)
-        return { startAt: (page + offset) / 1000 + grid.origin, startEvery: every / 1000 }
+        this.#grid = grid
+        const corrected = this.#options.accurate ? grid.corrected : 0
+        return { startAt: (page + offset) / 1000 + grid.origin - corrected, startEvery: every / 1000 }
     }
 
     /**

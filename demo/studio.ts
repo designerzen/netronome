@@ -55,7 +55,8 @@ function create(play: boolean) {
     if (!form.reportValidity()) return
     const id = add({ name: name.value.trim() || nextName(), bpm: bpm.valueAsNumber,
         swing: swing.valueAsNumber, workerType: engine.value as TimerType,
-        metronomeEnabled: el<HTMLInputElement>('new-timer-metronome').checked })
+        metronomeEnabled: el<HTMLInputElement>('new-timer-metronome').checked },
+        el<HTMLInputElement>('new-timer-accurate').checked)
     name.value = ''
     name.placeholder = nextName()
     selected = ''

@@ -237,6 +237,11 @@ export default class Timer {
     getTransportElapsedNow(): number;
     resetTransportTiming(anchorClockTime?: number): void;
     captureTempoChangeAnchor(anchorClockTime?: number): void;
+    /**
+     * An accurate worklet moved its grid forward to follow real time
+     * @param seconds how far it moved
+     */
+    onClockCorrected(_seconds: number): void;
     createTick(intervals: number, timePassedSeconds: number, audioTiming?: AudioTickTiming, scheduledElapsed?: number): void;
     /** Render health from the elastic worklet, or null on other engines. */
     get metrics(): RenderMetrics | null;

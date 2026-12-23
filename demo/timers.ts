@@ -85,13 +85,14 @@ interface Runtime {
     timer?: Timer
     isRunning: boolean
     busy: boolean
+    accurate: boolean
     ticks: number
 }
 export const runningTimers = new Map<string, Runtime>()
 export const nextName = () => 'Timer ' + (sequence + 1)
-export function add(config: Partial<MultiTimerConfig> = {}) {
+export function add(config: Partial<MultiTimerConfig> = {}, accurate = false) {
     const id = manager.addTimer({ name: nextName(), color: colors[sequence++ % colors.length], ...config })
-    runningTimers.set(id, { isRunning: false, busy: false, ticks: 0 })
+    runningTimers.set(id, { isRunning: false, busy: false, accurate, ticks: 0 })
     return id
 }
 
@@ -135,7 +136,7 @@ export async function ensureRuntimeTimer(id: string) {
     const audioContext = await ensureAudioContext()
     if (state.timer && state.timer.options.type !== config.workerType) await release(id)
     if (!state.timer) {
-        const timer = new Timer({ audioContext, bpm: config.bpm, type: config.workerType })
+        const timer = new Timer({ audioContext, bpm: config.bpm, type: config.workerType, accurate: state.accurate })
         timer.swing = config.swing
         await timer.loaded
         if (!timer.timingWorkHandler) throw new Error('Could not load this timing engine.')

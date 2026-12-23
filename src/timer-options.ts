@@ -27,6 +27,9 @@ export const DEFAULT_TIMER_OPTIONS: TimerOptions = {
 
     callback: null,
 
+    // Catching up is an audible jump against sound that is already playing.
+    accurate: false,
+
     // Joining a shared grid delays the first tick, so timers opt in.
     sync: { ...DEFAULT_SYNC_OPTIONS, mode: 'off' },
     synch: false

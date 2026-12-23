@@ -1,1 +1,1 @@
-{"version":3,"file":"load-module.d.ts","sourceRoot":"","sources":["../../src/worklets/load-module.ts"],"names":[],"mappings":"AAEA;;;GAGG;AACH,eAAO,MAAM,UAAU,YAAa,gBAAgB,OAAO,MAAM,KAAG,OAAO,CAAC,IAAI,CAc/E,CAAA"}
+{"version":3,"file":"load-module.d.ts","sources":["../../src/worklets/load-module.ts"],"names":[],"mappings":"AAEA;;;GAGG;AACH,eAAO,MAAM,UAAU,YAAa,gBAAgB,OAAO,MAAM,KAAG,OAAO,CAAC,IAAI,CAc/E,CAAA"}

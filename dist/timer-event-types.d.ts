@@ -7,4 +7,5 @@ export declare const EVENT_READY = "ready";
 export declare const EVENT_STARTING = "starting";
 export declare const EVENT_STOPPING = "stopping";
 export declare const EVENT_TICK = "tick";
+export declare const EVENT_CORRECTED = "corrected";
 //# sourceMappingURL=timer-event-types.d.ts.map

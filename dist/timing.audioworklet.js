@@ -1,5 +1,5 @@
 import { n as timing_base_default, r as pulse_grid_default, t as loadModule } from "./load-module.js";
-import { c as CMD_STOP, i as _classPrivateFieldInitSpec, l as CMD_TERMINATE, m as EVENT_TICK, n as _classPrivateFieldGet2, s as CMD_START, t as _classPrivateFieldSet2 } from "./classPrivateFieldSet2.js";
+import { c as CMD_STOP, h as EVENT_TICK, i as _classPrivateFieldInitSpec, l as CMD_TERMINATE, n as _classPrivateFieldGet2, s as CMD_START, t as _classPrivateFieldSet2 } from "./classPrivateFieldSet2.js";
 // src/worklets/timing.audioworklet-processor.js?raw
 var timing_audioworklet_processor_default = "registerProcessor('timing-processor', TimingProcessor)\n";
 // src/worklets/timing.audioworklet.ts
@@ -32,6 +32,7 @@ var createTimingWorklet = async (context) => {
 	return new TimingAudioWorkletNode(context);
 };
 var _interval = /* @__PURE__ */ new WeakMap();
+var _onStateChange = /* @__PURE__ */ new WeakMap();
 /**
 * Gateway to the metronome AudioWorkletProcessor
 * If you add this node to your audio pipeline it 
@@ -49,7 +50,11 @@ var TimingAudioWorkletNode = class extends AudioWorkletNode {
 	constructor(audioContext) {
 		super(audioContext, "timing-processor");
 		_classPrivateFieldInitSpec(this, _interval, 10);
+		_classPrivateFieldInitSpec(this, _onStateChange, () => {
+			this.port.postMessage({ command: "reset-health" });
+		});
 		this.port.onmessage = this.onMessageReceived.bind(this);
+		audioContext.addEventListener("statechange", _classPrivateFieldGet2(_onStateChange, this));
 	}
 	/**
 	* Pass message to Processor Worklet
@@ -74,6 +79,7 @@ var TimingAudioWorkletNode = class extends AudioWorkletNode {
 	* PUBLIC: To match other Worker style APIs
 	*/
 	terminate() {
+		this.context.removeEventListener("statechange", _classPrivateFieldGet2(_onStateChange, this));
 		this.port.onmessage = null;
 		this.port.postMessage({ command: CMD_TERMINATE });
 		this.disconnect();
