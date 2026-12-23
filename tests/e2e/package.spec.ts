@@ -12,7 +12,9 @@ test.beforeEach(async ({ page }) => {
     await page.locator('h1').first().click()
 })
 
-// Playwright's WebKit build for Windows has no Web Audio.
+// On Linux, Playwright's WebKit stops the audio clock for up to two seconds when any
+// worklet is added (see audio-start.spec.ts), so wait for ticks rather than a fixed time.
+// Its build for Windows has no Web Audio.
 async function needsWebAudio(page: Page) {
     test.skip(!await page.evaluate(() => 'AudioContext' in window), 'Web Audio is unavailable')
 }
@@ -64,6 +66,7 @@ test('synchronised timers share a beat whenever they start', async ({ page }) =>
     const result = await page.evaluate(async () => {
         const { Timer } = await import('/pkg/index.js' as string)
         const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+        const waitFor = async (done: () => boolean) => { for (let i = 0; i < 800 && !done(); i++) await wait(10) }
         const audioContext = new AudioContext()
         await audioContext.resume()
         const distance = (a: number, b: number, period: number) => {
@@ -78,10 +81,12 @@ test('synchronised timers share a beat whenever they start', async ({ page }) =>
                 beats[i].push(event.scheduledContextTimeSeconds ?? performance.now() / 1000)
             }))
             await timers[0].start()
-            await wait(170)
+            await waitFor(() => beats[0].length > 0)
+            const later = audioContext.currentTime + .17
+            await waitFor(() => audioContext.currentTime >= later)
             await timers[1].start()
             const armed = timers[1].isRunning
-            await wait(1500)
+            await waitFor(() => beats.every(b => b.length >= 3))
             await Promise.all(timers.map(timer => timer.destroy()))
             return { armed, counts: beats.map(b => b.length),
                 // Worker beats are timed on arrival, so take the least delayed pair.
@@ -221,13 +226,15 @@ test('Transport accounts for every note lost to a stall', async ({ page }) => {
     const result = await page.evaluate(async () => {
         const { Transport } = await import('/pkg/index.js' as string)
         const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+        const waitFor = async (done: () => boolean) => { for (let i = 0; i < 800 && !done(); i++) await wait(10) }
         const transport = new Transport()
         const played: number[] = []
         const drops: { notes: number; from: number; to: number }[] = []
         transport.schedule('16n', (event: { position: number }) => played.push(event.position))
         transport.onDropped((drop: { notes: number; from: number; to: number }) => drops.push(drop))
         await transport.start()
-        await wait(500)
+        // Two beats, so the audio clock is running when the page stalls.
+        await waitFor(() => played.length > 8)
         const until = performance.now() + 1000
         while (performance.now() < until) { /* stall the page */ }
         await wait(500)
@@ -244,11 +251,12 @@ test('destroy stops a timer for good and leaves the context open', async ({ page
     const result = await page.evaluate(async () => {
         const { AudioTimer } = await import('/pkg/index.js' as string)
         const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+        const waitFor = async (done: () => boolean) => { for (let i = 0; i < 800 && !done(); i++) await wait(10) }
         const context = new AudioContext()
         const timer = new AudioTimer(context)
         let ticks = 0
         await timer.start(() => ticks++)
-        await wait(400)
+        await waitFor(() => ticks > 4)
         await timer.destroy()
         await timer.destroy()
         const before = ticks
