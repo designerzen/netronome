@@ -13,8 +13,8 @@ test.beforeEach(async ({ page }) => {
     await page.locator('h1').first().click()
 })
 
-// Only the last uses netronome. The others show what the browser does by itself.
-for (const kind of ['nothing', 'oscillator', 'plain worklet', 'netronome'] as const) {
+// Only the last two use netronome. The others show what the browser does by itself.
+for (const kind of ['nothing', 'oscillator', 'plain worklet', 'netronome', 'netronome during playback'] as const) {
     test(`the audio clock keeps running after adding: ${kind}`, async ({ page, browser }) => {
         const result = await page.evaluate(async kind => {
             const { AudioTimer } = await import('/pkg/index.js' as string)
@@ -22,6 +22,12 @@ for (const kind of ['nothing', 'oscillator', 'plain worklet', 'netronome'] as co
             const context = new AudioContext()
             const began = performance.now()
             const since = () => Math.round(performance.now() - began)
+            const play = () => {
+                const oscillator = context.createOscillator()
+                oscillator.connect(context.destination)
+                oscillator.start()
+            }
+            if (kind === 'netronome during playback') play()
             await Promise.race([context.resume(), wait(5000)])
             const resumed = since()
 
@@ -34,7 +40,8 @@ for (const kind of ['nothing', 'oscillator', 'plain worklet', 'netronome'] as co
                 if (moved) { last = context.currentTime; changed = since() }
             }
             const watch = setInterval(look, 2)
-            await wait(1000)
+            // Long enough for any freeze at start-up to pass.
+            await wait(4000)
 
             const added = since()
             let first = -1
@@ -42,9 +49,7 @@ for (const kind of ['nothing', 'oscillator', 'plain worklet', 'netronome'] as co
             let stop = async () => {}
             const add = async () => {
                 if (kind === 'oscillator') {
-                    const oscillator = context.createOscillator()
-                    oscillator.connect(context.destination)
-                    oscillator.start()
+                    play()
                 } else if (kind === 'plain worklet') {
                     const code = `registerProcessor('plain', class extends AudioWorkletProcessor {
                         process() { if (!this.sent) this.port.postMessage(this.sent = 1); return true } })`
@@ -52,7 +57,7 @@ for (const kind of ['nothing', 'oscillator', 'plain worklet', 'netronome'] as co
                     const node = new AudioWorkletNode(context, 'plain')
                     node.port.onmessage = heard
                     node.connect(context.destination)
-                } else if (kind === 'netronome') {
+                } else if (kind.startsWith('netronome')) {
                     const timer = new AudioTimer(context)
                     stop = () => timer.destroy()
                     await timer.startTimer(heard)
@@ -69,6 +74,6 @@ for (const kind of ['nothing', 'oscillator', 'plain worklet', 'netronome'] as co
             return summary
         }, kind)
         console.log(`\n::notice title=Audio clock, ${browser.browserType().name()} ${browser.version()}::${JSON.stringify(result)}`)
-        if (kind.endsWith('worklet') || kind === 'netronome') expect(result.first).toBeGreaterThanOrEqual(0)
+        if (kind.includes('worklet') || kind.startsWith('netronome')) expect(result.first).toBeGreaterThanOrEqual(0)
     })
 }
