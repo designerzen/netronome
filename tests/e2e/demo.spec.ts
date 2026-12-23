@@ -8,7 +8,6 @@ test('studio edits a running clock, clears its measurements and changes engine',
     await page.locator('#new-timer-bpm').fill('115')
     await page.locator('#faster').click()
     await expect(page.locator('#new-timer-bpm-slider')).toHaveValue('116')
-    await page.locator('#new-timer-accurate').check()
     await page.locator('#create-timer').click()
     await page.locator('.timer-info').click()
     await expect(page.locator('.timer-name-input')).toHaveValue('Clock "A"')

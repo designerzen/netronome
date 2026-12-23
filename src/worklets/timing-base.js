@@ -10,11 +10,11 @@ class TimingProcessor extends AudioWorkletProcessor {
         switch (data.command) {
             case 'start':
                 if (this.grid) break
-                this.startTime = currentTime
+                this.startTime = PulseGrid.startTime(currentTime, data)
                 this.interval = data.interval ?? 250
-                this.accurate = data.accurateTiming
-                this.grid = new PulseGrid(currentTime, { ...data, interval: this.interval })
-                this.port.postMessage({ event: 'starting', time: 0, intervals: 0 })
+                this.grid = new PulseGrid(this.startTime, { ...data, interval: this.interval })
+                this.port.postMessage({ event: 'starting', time: 0, intervals: 0,
+                    delay: this.startTime - currentTime })
                 this.emitTicks()
                 break
             case 'stop':
@@ -22,14 +22,16 @@ class TimingProcessor extends AudioWorkletProcessor {
                     intervals: this.grid?.count ?? 0 })
                 this.grid = undefined
                 break
-            case 'adjust-drift':
             case 'update':
                 if (!this.grid) break
                 this.emitTicks()
                 this.interval = data.interval ?? this.interval
-                if (data.command === 'adjust-drift') this.drift = data.drift
-                const correction = this.accurate ? (this.drift ?? 0) * 100 : 0
-                this.grid.update(currentTime, { ...data, interval: Math.max(0.01, this.interval - correction) })
+                this.grid.update(currentTime, { ...data, interval: this.interval })
+                break
+            case 'terminate':
+                this.grid = undefined
+                this.terminated = true
+                this.port.close()
                 break
         }
     }
@@ -41,7 +43,6 @@ class TimingProcessor extends AudioWorkletProcessor {
             contextTimeSeconds: currentTime, audioFrame: currentFrame, sampleRate,
             ticks: batch.map(({ intervals, scheduled }) => ({ intervals,
                 scheduledContextTimeSeconds: scheduled, expected: scheduled - this.startTime })) })
-        return true
     }
 
     process(inputs, outputs) {
@@ -51,6 +52,7 @@ class TimingProcessor extends AudioWorkletProcessor {
             }
         }
         this.emitTicks(outputs[0]?.[0]?.length)
-        return true
+        // Returning true keeps a disconnected node rendering until the context closes.
+        return !this.terminated
     }
 }

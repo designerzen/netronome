@@ -18,6 +18,14 @@ export interface TransportEvent {
     bpm: number
     ppq: number
 }
+/** Notes skipped because the page stalled for longer than the lookahead. */
+export interface TransportDrop {
+    /** Scheduled callbacks that never ran, across all subscriptions. */
+    notes: number
+    /** Skipped span in quarter notes, from inclusive to exclusive. */
+    from: number
+    to: number
+}
 export type NoteValue = '1n' | '2n' | '4n' | '8n' | '16n' | '32n' | '64n'
 type Edit = Partial<Pick<TransportEvent, 'bpm' | 'ppq'>> & { swing?: number }
 type When = { at?: 'next-bar' | 'next-tick' }
@@ -39,6 +47,7 @@ export class Transport {
     private pending?: { position: number; edit: Edit }
     private listeners = new Set<{ length: number; callback: (event: TransportEvent) => void }>()
     private observers = new Set<(event: TransportEvent) => void>()
+    private dropObservers = new Set<(drop: TransportDrop) => void>()
     private notifications: TransportEvent[] = []
     private timer?: ReturnType<typeof setInterval>
     private position = 0
@@ -79,6 +88,15 @@ export class Transport {
         return () => { this.observers.delete(callback) }
     }
 
+    /**
+     * Called once after a stall that skipped notes. Late notes are never played.
+     * Raise lookaheadMs if this fires.
+     */
+    onDropped(callback: (drop: TransportDrop) => void): () => void {
+        this.dropObservers.add(callback)
+        return () => { this.dropObservers.delete(callback) }
+    }
+
     setTempo(bpm: number, when?: When) { this.edit({ bpm }, when) }
     setSwing(swing: number, when?: When) { this.edit({ swing }, when) }
     setPPQ(ppq: number) { this.edit({ ppq }, { at: 'next-bar' }) }
@@ -109,6 +127,8 @@ export class Transport {
     private pump() {
         const now = this.context.currentTime
         const end = now + this.lookaheadMs / 1000
+        let from: number | undefined
+        let to: number | undefined
         while (this.timer !== undefined && this.time <= end + 1e-9) {
             if (this.pending && this.position >= this.pending.position - 1e-8) {
                 Object.assign(this.settings, this.pending.edit)
@@ -122,6 +142,7 @@ export class Transport {
             const quarters = Math.min(Math.floor((now - this.time) * bpm / 60) - 1,
                 this.pending ? Math.floor(this.pending.position - this.position) : Infinity)
             if (quarters > 0) {
+                from ??= this.position
                 this.position += quarters
                 this.time += quarters * 60 / bpm
                 continue
@@ -136,18 +157,30 @@ export class Transport {
             const delay = (i: number) => Math.min(i, ppq - i) * swing
             this.position = (tick + 1) / ppq
             this.time += gap * (1 + delay(phase + 1) - delay(phase))
-            if (audioTime < now - 1e-9) continue
+            if (audioTime < now - 1e-9) {
+                from ??= position
+                continue
+            }
+            if (from !== undefined) to ??= position
             const event = { audioTime, bar, beat, position, bpm, ppq }
             if (this.observers.size && tick % (this.beatLength * ppq) === 0) this.notifications.push(event)
             for (const { length, callback } of this.listeners) {
                 if (tick % (length * ppq) === 0) callback(event)
             }
         }
+        if (from !== undefined) this.reportDrop(from, to ?? this.position)
         // Coalesce stale visual notifications after a stall.
         let latest: TransportEvent | undefined
         while (this.notifications.length && this.notifications[0].audioTime <= now + 1e-9)
             latest = this.notifications.shift()
         if (latest) for (const callback of this.observers) callback(latest)
+    }
+
+    private reportDrop(from: number, to: number) {
+        let notes = 0
+        for (const { length } of this.listeners)
+            notes += Math.ceil(to / length - 1e-8) - Math.ceil(from / length - 1e-8)
+        if (notes) for (const callback of this.dropObservers) callback({ notes, from, to })
     }
 
     stop() {
@@ -162,6 +195,7 @@ export class Transport {
         this.stop()
         this.listeners.clear()
         this.observers.clear()
+        this.dropObservers.clear()
         if (this.ownsContext && this.context.state !== 'closed') await this.context.close()
     }
 }

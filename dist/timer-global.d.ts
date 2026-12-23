@@ -5,7 +5,7 @@ import Timer from './timer';
 /**
  * Start a timer with a callback
  * @param callback - Function to call on each tick
- * @param interval - Interval in milliseconds
+ * @param interval - Milliseconds between callbacks
  * @param options - Timer options (can include 'type' for worker URI)
  * @returns Timer instance
  */
@@ -23,7 +23,7 @@ export declare function stopTimer(): {
 };
 /**
  * Set the time between ticks
- * @param interval - Interval in milliseconds
+ * @param interval - Milliseconds between callbacks
  */
 export declare function setTimeBetween(interval: number): void;
 /**

@@ -1,7 +1,6 @@
 type TimingMessage = {
     command?: string;
     event?: string;
-    accurateTiming?: boolean;
     interval?: number;
     time?: number;
     intervals?: number;
@@ -29,9 +28,8 @@ export default class TimingAudioWorkletNode extends AudioWorkletNode {
         minValue: number;
         maxValue: number;
     }[];
-    accurateTiming: boolean;
     onmessage?: (event: MessageEvent<TimingMessage>) => void;
-    constructor(audioContext: AudioContext, accurateTiming?: boolean);
+    constructor(audioContext: AudioContext);
     /**
      * Pass message to Processor Worklet
      * @param {Object} data

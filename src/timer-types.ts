@@ -61,7 +61,7 @@ export const getTimerTypeDescription = (type: TimerType): string => {
   const descriptions: Record<TimerType, string> = {
     [TIMER_TYPE_AUDIO_CONTEXT]: 'Audio Context Worker',
     [TIMER_TYPE_AUDIO_WORKLET]: 'Audio Worklet',
-    [TIMER_TYPE_ELASTIC_AUDIO_WORKLET]: 'Elastic Audio Worklet (SharedArrayBuffer)',
+    [TIMER_TYPE_ELASTIC_AUDIO_WORKLET]: 'Elastic Audio Worklet',
     [TIMER_TYPE_ROLLING]: 'Rolling Worker',
     [TIMER_TYPE_SET_INTERVAL]: 'SetInterval Worker',
     [TIMER_TYPE_SET_TIMEOUT]: 'SetTimeout Worker',

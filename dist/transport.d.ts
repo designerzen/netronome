@@ -16,6 +16,14 @@ export interface TransportEvent {
     bpm: number;
     ppq: number;
 }
+/** Notes skipped because the page stalled for longer than the lookahead. */
+export interface TransportDrop {
+    /** Scheduled callbacks that never ran, across all subscriptions. */
+    notes: number;
+    /** Skipped span in quarter notes, from inclusive to exclusive. */
+    from: number;
+    to: number;
+}
 export type NoteValue = '1n' | '2n' | '4n' | '8n' | '16n' | '32n' | '64n';
 type When = {
     at?: 'next-bar' | 'next-tick';
@@ -31,6 +39,7 @@ export declare class Transport {
     private pending?;
     private listeners;
     private observers;
+    private dropObservers;
     private notifications;
     private timer?;
     private position;
@@ -41,12 +50,18 @@ export declare class Transport {
     schedule(note: NoteValue, callback: (event: TransportEvent) => void): () => void;
     /** Best-effort UI updates at playback time, separate from scheduling callbacks. */
     onBeat(callback: (event: TransportEvent) => void): () => void;
+    /**
+     * Called once after a stall that skipped notes. Late notes are never played.
+     * Raise lookaheadMs if this fires.
+     */
+    onDropped(callback: (drop: TransportDrop) => void): () => void;
     setTempo(bpm: number, when?: When): void;
     setSwing(swing: number, when?: When): void;
     setPPQ(ppq: number): void;
     private edit;
     start(): Promise<void>;
     private pump;
+    private reportDrop;
     stop(): void;
     destroy(): Promise<void>;
 }

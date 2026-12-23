@@ -1,4 +1,4 @@
-import type { AudioTickTiming, SyncMode, TimerSyncOptions, TimerSyncMetadata, WorkerWrapper } from './timer-interfaces';
+import type { AudioTickTiming, RenderMetrics, SyncMode, TimerSyncOptions, TimerSyncMetadata, WorkerWrapper } from './timer-interfaces';
 import { TimerOptions } from './timer-options';
 import { type TimerType } from './timer-types';
 import type { ITimerControl, TimingHandler, TimerCallbackEvent } from './timer-interfaces';
@@ -238,6 +238,8 @@ export default class Timer {
     resetTransportTiming(anchorClockTime?: number): void;
     captureTempoChangeAnchor(anchorClockTime?: number): void;
     createTick(intervals: number, timePassedSeconds: number, audioTiming?: AudioTickTiming, scheduledElapsed?: number): void;
+    /** Render health from the elastic worklet, or null on other engines. */
+    get metrics(): RenderMetrics | null;
     /**
      * Set the worklet as the main timing mechanism
      * @param type URL or identifier
@@ -261,6 +263,11 @@ export default class Timer {
      * @returns the worker instance or null if failed
      */
     setTimingWorker(type: string | WorkerWrapper): Promise<Worker | null>;
+    /**
+     * Stop and release the worker or worklet. The timer cannot be started again.
+     * A supplied AudioContext stays open.
+     */
+    destroy(): Promise<void>;
     /**
      * Unregister any Worker set
      * @returns boolean success
@@ -338,8 +345,8 @@ export default class Timer {
      */
     tapTempo(): number;
     /**
-     * Get the current synchronization offset
-     * @returns the offset in milliseconds to the next global tick
+     * How long the last start waited to join the shared grid
+     * @returns milliseconds, or 0 without synchronization
      */
     getSynchronizationOffset(): number;
     /**
@@ -348,7 +355,7 @@ export default class Timer {
      */
     getGlobalTickNumber(): number;
     /**
-     * Enable or disable synchronization for this timer
+     * Enable or disable synchronization for this timer. Applies from the next start.
      * @param enabled whether synchronization should be enabled
      */
     setSynchronized(enabled: boolean): void;

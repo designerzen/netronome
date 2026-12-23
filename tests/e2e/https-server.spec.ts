@@ -6,6 +6,7 @@ import path from 'path'
 test.describe('HTTPS Server E2E Tests', () => {
   const HTTPS_URL = 'https://localhost:3030/netronome/'
   const certDir = path.join(process.cwd(), 'certs')
+  test.skip(!fs.existsSync(certDir), 'Run pnpm cert to create local certificates')
 
   test('should have SSL certificate directory ready', () => {
     // Verify the certs directory exists

@@ -1,5 +1,5 @@
 import { n as pulse_grid_default, t as timing_base_default } from "./timing-base.js";
-import { c as CMD_START, i as _classPrivateFieldInitSpec, l as CMD_STOP, m as EVENT_TICK, n as _classPrivateFieldGet2, s as CMD_INITIALISE, t as _classPrivateFieldSet2 } from "./classPrivateFieldSet2.js";
+import { c as CMD_STOP, i as _classPrivateFieldInitSpec, l as CMD_TERMINATE, m as EVENT_TICK, n as _classPrivateFieldGet2, s as CMD_START, t as _classPrivateFieldSet2 } from "./classPrivateFieldSet2.js";
 // src/worklets/timing.audioworklet-processor.js?raw
 var timing_audioworklet_processor_default = "registerProcessor('timing-processor', TimingProcessor)\n";
 // src/worklets/timing.audioworklet.ts
@@ -46,17 +46,10 @@ var TimingAudioWorkletNode = class extends AudioWorkletNode {
 			maxValue: 4186.009
 		}];
 	}
-	constructor(audioContext, accurateTiming = false) {
+	constructor(audioContext) {
 		super(audioContext, "timing-processor");
-		_classPrivateFieldInitSpec(this, _interval, void 0);
-		_classPrivateFieldSet2(_interval, this, 10);
-		this.accurateTiming = false;
-		this.accurateTiming = accurateTiming;
+		_classPrivateFieldInitSpec(this, _interval, 10);
 		this.port.onmessage = this.onMessageReceived.bind(this);
-		this.postMessage({
-			command: CMD_INITIALISE,
-			accurateTiming
-		});
 	}
 	/**
 	* Pass message to Processor Worklet
@@ -71,8 +64,7 @@ var TimingAudioWorkletNode = class extends AudioWorkletNode {
 		if (interval !== void 0) _classPrivateFieldSet2(_interval, this, interval);
 		this.postMessage({
 			command: CMD_START,
-			interval: _classPrivateFieldGet2(_interval, this),
-			accurateTiming: this.accurateTiming
+			interval: _classPrivateFieldGet2(_interval, this)
 		});
 	}
 	stop() {
@@ -82,7 +74,8 @@ var TimingAudioWorkletNode = class extends AudioWorkletNode {
 	* PUBLIC: To match other Worker style APIs
 	*/
 	terminate() {
-		this.port.close();
+		this.port.onmessage = null;
+		this.port.postMessage({ command: CMD_TERMINATE });
 		this.disconnect();
 	}
 	onMessageReceived(event) {

@@ -1,28 +1,13 @@
+import type { RenderMetrics } from '../timer-interfaces';
 /**
- * High-Resolution Clock Timer - Elastic Timing with AudioWorklet
- * Based on the worklet-clock pattern from openDAW
- * Provides buffer underrun detection and precise render time measurement
+ * The standard timing worklet plus render health. It compares the audio clock with
+ * wall time to detect underruns, so it needs neither SharedArrayBuffer nor a helper worker.
  */
-type ElasticTimingMessage = {
+type ElasticTimingMessage = Partial<RenderMetrics> & {
     command?: string;
     event?: string;
-    accurateTiming?: boolean;
     interval?: number;
-    metricsInterval?: number;
     time?: number;
-    intervals?: number;
-    contextTimeSeconds?: number;
-    scheduledContextTimeSeconds?: number;
-    audioFrame?: number;
-    sampleRate?: number;
-    buffer?: SharedArrayBuffer;
-    drift?: number;
-    renderTime?: number;
-    targetGap?: number;
-    avgRenderTime?: number;
-    maxRenderTime?: number;
-    cpuLoad?: number;
-    underruns?: number;
 };
 /**
  * Create and initialize the elastic timing worklet
@@ -31,70 +16,28 @@ type ElasticTimingMessage = {
  */
 export declare const createElasticTimingWorklet: (context: AudioContext) => Promise<ElasticTimingAudioWorkletNode>;
 /**
- * Performance metrics from the AudioWorklet
- */
-export interface PerformanceMetrics {
-    avgRenderTime: number;
-    maxRenderTime: number;
-    cpuLoad: number;
-    underruns: number;
-}
-/**
- * Underrun event details
- */
-export interface UnderrunEvent {
-    renderTime: number;
-    targetGap: number;
-    intervals: number;
-}
-/**
  * Gateway to the elastic timing AudioWorkletProcessor
- * Provides high-resolution timing with buffer underrun detection
  */
 export default class ElasticTimingAudioWorkletNode extends AudioWorkletNode {
     #private;
-    static get parameterDescriptors(): {
-        name: string;
-        defaultValue: number;
-        minValue: number;
-        maxValue: number;
-    }[];
-    accurateTiming: boolean;
     onmessage?: (event: MessageEvent<ElasticTimingMessage>) => void;
-    onunderrun?: (event: UnderrunEvent) => void;
-    onmetrics?: (metrics: PerformanceMetrics) => void;
-    constructor(audioContext: AudioContext, accurateTiming?: boolean, enableHRClock?: boolean);
+    onmetrics?: (metrics: RenderMetrics) => void;
+    constructor(audioContext: AudioContext);
     /**
      * Pass message to Processor Worklet
      */
     postMessage(data: ElasticTimingMessage): void;
-    /**
-     * Start the timer with optional high-resolution measurement
-     */
-    start(interval?: number, metricsInterval?: number): void;
-    /**
-     * Stop the timer
-     */
+    start(interval?: number): void;
     stop(): void;
-    /**
-     * Get current performance metrics
-     */
-    getMetrics(): PerformanceMetrics;
-    /**
-     * Update BPM while maintaining accurate timing
-     */
     update(interval: number): void;
     /**
-     * Adjust drift compensation
+     * Render health since the timer last started. Updates once a second.
      */
-    adjustDrift(drift: number): void;
+    getMetrics(): RenderMetrics;
     /**
-     * Terminate and clean up resources
+     * Release the processor. The node cannot be used again.
      */
     terminate(): void;
-    /**
-     * Handle messages from the AudioWorklet processor
-     */
     private onMessageReceived;
 }
 export {};

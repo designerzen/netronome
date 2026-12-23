@@ -1,14 +1,12 @@
 import { PulseGrid } from '../pulse-grid.js'
-import { CMD_START, CMD_STOP, CMD_UPDATE, CMD_ADJUST_DRIFT, EVENT_STARTING, EVENT_STOPPING, EVENT_TICK } from '../timer-event-types'
+import { CMD_START, CMD_STOP, CMD_UPDATE, EVENT_STARTING, EVENT_STOPPING, EVENT_TICK } from '../timer-event-types'
 
 /** One clock and message protocol, with selectable browser wake-up strategies. */
 export function installTimingDriver(strategy: 'interval' | 'timeout' | 'rolling' | 'audio-context') {
     let grid: PulseGrid | undefined
     let start = 0
     let handle: number | undefined
-    let accurate = false
     let interval = 250
-    let drift = 0
     let quantumMs = 0
     const now = () => performance.now() / 1000
     function emit(time: number) {
@@ -40,20 +38,20 @@ export function installTimingDriver(strategy: 'interval' | 'timeout' | 'rolling'
             self.postMessage({ event: EVENT_STOPPING, time: time - start, intervals: grid?.count ?? 0 })
             grid = undefined
         } else if (data.command === CMD_START && !grid) {
-            accurate = Boolean(data.accurateTiming)
             quantumMs = strategy === 'audio-context' && data.sampleRate ? 128000 / data.sampleRate : 0
             interval = data.interval || 250
-            grid = new PulseGrid(time, { ...data, interval })
-            start = time
-            self.postMessage({ event: EVENT_STARTING, time: 0 })
+            // Page and worker clocks have different origins, so startAt arrives as Unix milliseconds.
+            start = PulseGrid.startTime(time, { startEvery: data.startEvery,
+                startAt: data.startAt === undefined ? undefined : (data.startAt - performance.timeOrigin) / 1000 })
+            grid = new PulseGrid(start, { ...data, interval })
+            self.postMessage({ event: EVENT_STARTING, time: 0, delay: start - time })
             emit(time)
             arm()
-        } else if (grid && (data.command === CMD_UPDATE || data.command === CMD_ADJUST_DRIFT)) {
+        } else if (grid && data.command === CMD_UPDATE) {
             self.clearTimeout(handle)
             emit(time)
-            if (data.command === CMD_UPDATE) interval = data.interval || interval
-            else drift = data.drift || 0
-            grid.update(time, { ...data, interval: accurate ? Math.max(0.01, interval - drift * 0.1) : interval })
+            interval = data.interval || interval
+            grid.update(time, { ...data, interval })
             arm()
         }
     }

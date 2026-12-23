@@ -4,6 +4,7 @@ import { DEFAULT_TIMER_TYPE } from "./timer-types"
 // Re-export for backward compatibility
 export type { TimerOptions }
 
+/** Applied when a timer asks for sync without saying how. */
 export const DEFAULT_SYNC_OPTIONS: TimerSyncOptions = {
     mode: 'local-grid',
     join: 'next-bar',
@@ -12,8 +13,6 @@ export const DEFAULT_SYNC_OPTIONS: TimerSyncOptions = {
 
 export const DEFAULT_TIMER_OPTIONS: TimerOptions = {
     
-    accurate:false,
-
     bars: 16,
     
     // keep this at 24 to match MIDI1.0 spec
@@ -28,6 +27,7 @@ export const DEFAULT_TIMER_OPTIONS: TimerOptions = {
 
     callback: null,
 
-    sync: DEFAULT_SYNC_OPTIONS,
-    synch: true
+    // Joining a shared grid delays the first tick, so timers opt in.
+    sync: { ...DEFAULT_SYNC_OPTIONS, mode: 'off' },
+    synch: false
 }

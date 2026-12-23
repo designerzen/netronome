@@ -155,7 +155,7 @@ el<HTMLFormElement>('bench').onsubmit = async event => {
         const audioContext = context
         await Promise.all(series.map(async item => {
             try {
-                const timer = new Timer({ audioContext, bpm, divisions: ppq, type: item.type, accurate: true, synch: false })
+                const timer = new Timer({ audioContext, bpm, divisions: ppq, type: item.type })
                 timers.push(timer)
                 await timer.loaded
                 if (!timer.timingWorkHandler) throw new Error('Backend unavailable')
@@ -189,7 +189,7 @@ el<HTMLFormElement>('bench').onsubmit = async event => {
         clearTimeout(deadline)
         finish = undefined
         stop.disabled = true
-        await Promise.allSettled(timers.map(timer => timer.unsetTimingWorker()))
+        await Promise.allSettled(timers.map(timer => timer.destroy()))
         await context?.close()
         run.disabled = settings.disabled = false
         render()

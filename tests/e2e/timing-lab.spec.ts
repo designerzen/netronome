@@ -81,7 +81,7 @@ test('built package delivers network pulses with configurable scheduling lead', 
         session.setTransport({ playing: true, divisions: 960, bpm: 120 })
         await new Promise(resolve => setTimeout(resolve, 1500))
         await session.destroy()
-        await timer.unsetTimingWorker()
+        await timer.destroy()
         await transport.destroy()
         await context.close()
         const gaps = ticks.flatMap((id, i) => id === (ticks[i - 1] ?? -1) + 1 ? [] : [[ticks[i - 1], id]])

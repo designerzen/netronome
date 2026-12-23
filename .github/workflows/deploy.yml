@@ -36,9 +36,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Check types and timing
+      - name: Check types, lint and timing
         run: |
           pnpm run type-check
+          pnpm run lint
           pnpm exec vitest run
 
       - name: Build
@@ -47,7 +48,7 @@ jobs:
       - name: Exercise browser timing
         run: |
           pnpm exec playwright install --with-deps chromium
-          pnpm run test:timing
+          pnpm run test:e2e --project=chromium
 
       - name: Verify worker assets
         run: |
@@ -60,6 +61,25 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: './dist-demo'
+
+  # Kept apart from build so a runner without audio hardware cannot block a deployment.
+  browsers:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+      - run: pnpm run test:e2e --project=${{ matrix.browser }}
 
   deploy:
     if: github.event_name != 'pull_request'

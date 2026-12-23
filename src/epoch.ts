@@ -49,15 +49,17 @@ export default class Epoch {
    * ensuring they all tick at the same absolute moments in time.
    * 
    * @param tickDuration - Duration of each tick in milliseconds
+   * @param atTime - Unix time in ms to measure from (defaults to now)
    * @returns Time offset in ms until the next global tick
    */
-  public getNextTickOffset(tickDuration: number): number {
+  public getNextTickOffset(tickDuration: number, atTime: number = this.getCurrentTime()): number {
     if (tickDuration <= 0) {
       return 0
     }
 
-    const elapsedTime = this.getElapsedTime();
-    const positionInCycle = elapsedTime % tickDuration
+    // A reference in the future gives a negative remainder.
+    const remainder = (atTime - this.referenceEpoch) % tickDuration
+    const positionInCycle = remainder < 0 ? remainder + tickDuration : remainder
     const offsetToNextTick = tickDuration - positionInCycle
 
     // If we're exactly at a tick boundary, return 0

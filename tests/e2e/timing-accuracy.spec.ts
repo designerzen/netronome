@@ -35,32 +35,6 @@ test.describe('Timer Accuracy Tests', () => {
     await expect(page.locator('.timer-status')).toContainText(/[1-9]\d* ticks/)
   })
 
-  test('accurate mode should improve timing consistency', async ({ page }) => {
-    await page.goto('./')
-
-    // Create accurate timer
-    const nameInput = page.locator('#new-timer-name')
-    await nameInput.fill('Accurate Timer')
-
-    const bpmInput = page.locator('#new-timer-bpm')
-    await bpmInput.fill('120')
-
-    // Check accurate checkbox
-    const accurateCheckbox = page.locator('#new-timer-accurate')
-    await accurateCheckbox.check()
-    await expect(accurateCheckbox).toBeChecked()
-
-    const createBtn = page.locator('#create-timer')
-    await createBtn.click()
-
-    // Verify timer shows accurate setting in details
-    const timerItem = page.locator('.timer-item').first()
-    await timerItem.click()
-
-    const detailsPanel = page.locator('#timer-details-panel')
-    await expect(detailsPanel).toBeVisible()
-  })
-
   test('different worker types should handle timing differently', async ({
     page,
   }) => {

@@ -37,5 +37,5 @@ export { positionAt, networkTickTime, isNetworkTransport, isQuantum, DEFAULT_QUA
 export type { NetworkTransport } from './network-timeline';
 export { MAX_PPQ, PPQ_OPTIONS, DEFAULT_PPQ, isPPQ } from './ppq';
 export * from './webrtc-sync';
-export { Transport, type TransportOptions, type TransportEvent, type NoteValue } from './transport';
+export { Transport, type TransportOptions, type TransportEvent, type TransportDrop, type NoteValue } from './transport';
 //# sourceMappingURL=index.d.ts.map

@@ -11,7 +11,7 @@ import {
 import { tapTempoQuick } from './tap-tempo'
 import { isPPQ } from './ppq'
 import { Ticks, MICROSECONDS_PER_MINUTE, SECONDS_PER_MINUTE } from './time-utils'
-import type { AudioTickTiming, SyncMode, TimerSyncOptions, TimerSyncMetadata, WorkerWrapper } from './timer-interfaces'
+import type { AudioTickTiming, RenderMetrics, SyncMode, TimerSyncOptions, TimerSyncMetadata, WorkerWrapper } from './timer-interfaces'
 
 import Epoch from './epoch'
 import { TimerOptions, DEFAULT_SYNC_OPTIONS, DEFAULT_TIMER_OPTIONS } from './timer-options'
@@ -29,19 +29,23 @@ const NETWORK_SYNC_MODES: readonly SyncMode[] = ['network-leader', 'network-foll
 const hasOwn = <T extends object>(value: T, key: keyof any): boolean =>
     Object.prototype.hasOwnProperty.call(value, key)
 
-const normalizeSyncOptions = (options: TimerOptions, fallback: TimerSyncOptions = DEFAULT_SYNC_OPTIONS): TimerSyncOptions => {
+const normalizeSyncOptions = (options: TimerOptions, fallback: TimerSyncOptions = DEFAULT_TIMER_OPTIONS.sync!): TimerSyncOptions => {
     if (hasOwn(options, 'sync') && options.sync) {
         return { ...DEFAULT_SYNC_OPTIONS, ...options.sync } as TimerSyncOptions
     }
 
     if (hasOwn(options, 'synch')) {
-        return options.synch === false
-        ? { mode: 'off', join: DEFAULT_SYNC_OPTIONS.join, beatsPerBar: DEFAULT_SYNC_OPTIONS.beatsPerBar }
-        : { ...DEFAULT_SYNC_OPTIONS }
+        return options.synch
+            ? { ...DEFAULT_SYNC_OPTIONS }
+            : { ...DEFAULT_SYNC_OPTIONS, mode: 'off' }
     }
 
     return { ...fallback }
 }
+
+// Where the page clock sits on each audio clock. Readings differ by up to a device buffer,
+// so the first synchronised timer takes one and the rest join it until all have stopped.
+const contextGrids = new WeakMap<BaseAudioContext, { origin: number; timers: Set<Timer> }>()
 
 // Re-export interfaces for external use
 
@@ -139,6 +143,11 @@ export default class Timer {
     audioContext?: AudioContext
 
     #options:TimerOptions
+    // Only a type the caller asked for is binding. The default may fall back.
+    #requestedType: TimerOptions['type']
+    #attaching?: Promise<void>
+    #destroyed: boolean = false
+    #leaveGrid?: () => void
 
     // Epoch synchronization
     #epoch: Epoch = Epoch.getInstance()
@@ -513,7 +522,8 @@ export default class Timer {
         this.loaded = Promise.resolve()
 
         const normalizedSync = normalizeSyncOptions(options)
-        options = { ...DEFAULT_TIMER_OPTIONS, ...options, sync: normalizedSync, synch: normalizedSync.mode !== 'off' }
+        this.#requestedType = options === DEFAULT_TIMER_OPTIONS ? undefined : options.type
+        options = { ...DEFAULT_TIMER_OPTIONS, ...options, type: options.type ?? DEFAULT_TIMER_OPTIONS.type, sync: normalizedSync, synch: normalizedSync.mode !== 'off' }
         this.#options = options
         this.applySyncConfiguration()
 
@@ -559,7 +569,7 @@ export default class Timer {
                 this.audioContext
             ) as any
         } else if (prefersWorklet) {
-            // Delay backend attachment until an AudioContext is provided or a caller injects a handler.
+            // startTimer attaches an engine, unless a context or handler arrives first.
             this.loaded = Promise.resolve(null as any)
         } else {
             this.loaded = this.setTimingWorker(options.type || '') as any
@@ -730,6 +740,25 @@ export default class Timer {
         }
     }
 
+    /** Give a timer constructed without an AudioContext something to run on. */
+    async #attachEngine(): Promise<void> {
+        const type = this.#options.type
+        if (typeof type === 'string' && isWorkletTimerType(type) && this.audioContext) {
+            await this.setTimingWorklet(type, this.#options.processor || '', this.audioContext)
+        } else if (typeof this.#requestedType === 'string' && isWorkletTimerType(this.#requestedType)) {
+            throw new Error(`The ${type} engine needs an AudioContext. Pass audioContext, or choose a worker engine such as ${TIMER_TYPE_SET_TIMEOUT}.`)
+        } else if (this.#requestedType === undefined && await this.setTimingWorker(TIMER_TYPE_SET_TIMEOUT)) {
+            this.#options.type = TIMER_TYPE_SET_TIMEOUT
+        }
+        if (!this.timingWorkHandler) throw new Error(`Could not load the ${String(type)} timing engine`)
+    }
+
+    /** Render health from the elastic worklet, or null on other engines. */
+    get metrics(): RenderMetrics | null {
+        const handler = this.timingWorkHandler
+        return handler && 'getMetrics' in handler ? (handler.getMetrics as () => RenderMetrics)() : null
+    }
+
     // WORKLET ------------------------------------------------------------------------------------
 
     /**
@@ -869,11 +898,24 @@ export default class Timer {
     }
 
     /**
+     * Stop and release the worker or worklet. The timer cannot be started again.
+     * A supplied AudioContext stays open.
+     */
+    async destroy(): Promise<void> {
+        if (this.#destroyed) return
+        this.#destroyed = true
+        // Nothing to release if the engine failed to load.
+        await Promise.allSettled([this.loaded, this.#attaching])
+        this.loaded = Promise.resolve()
+        await this.unsetTimingWorker()
+        this.callback = undefined
+    }
+
+    /**
      * Unregister any Worker set
      * @returns boolean success
      */
     async unsetTimingWorker(): Promise<boolean> {
-        // TODO: clone the methods into new worker
         await this.stopTimer()
         const handler = this.timingWorkHandler
         if (handler) {
@@ -959,10 +1001,11 @@ export default class Timer {
                     break;
 
                 case EVENT_STARTING:
-                    // save start time
-                    this.startTime = time - this.#resumeElapsed;
+                    // A synchronised start waits for its join point.
+                    const begins = time + (data.delay ?? 0) / this.clockUnitsToSecondsScale;
+                    this.startTime = begins - this.#resumeElapsed;
                     this.#pausedAt = null;
-                    this.#transportAnchorClockTime = time;
+                    this.#transportAnchorClockTime = begins;
                     this.#running = true;
                     break;
 
@@ -1010,6 +1053,7 @@ export default class Timer {
      */
     disconnectWorker(worker: TimingHandler, setStopped: boolean = true): void {
         if (!worker) return
+        this.#leaveGrid?.();
         (worker as any).onmessage = (e: MessageEvent<any>) => {
             const data = e.data as Record<string, unknown>
             switch (data.event) {
@@ -1080,12 +1124,17 @@ export default class Timer {
         }
 
         await this.loaded
+        if (!this.timingWorkHandler && !this.#bypassed && !this.#destroyed) {
+            this.#attaching ??= this.#attachEngine().finally(() => { this.#attaching = undefined })
+            await this.#attaching
+        }
+        if (this.#destroyed) throw new Error('This timer has been destroyed')
 
         const currentTime = this.now
 
         if (!this.#running) {
             // Worker interval numbers restart, but the musical transport resumes.
-            this.#resumeElapsed = this.#pausedAt === null ? 0 : this.timeElapsed
+            this.#resumeElapsed = this.#pausedAt === null ? 0 : Math.max(0, this.timeElapsed)
             const expected = this.#pausedAt === null ? 0 : this.getTransportElapsedNow()
             this.#workerElapsedOffset = this.#resumeElapsed * (this.#clockTimeToElapsedScale || this.clockUnitsToSecondsScale)
             this.#expectedAtTempoChange = expected
@@ -1097,13 +1146,6 @@ export default class Timer {
 
         if (callback) {
             this.setCallback(callback)
-        }
-
-        // Calculate synchronization offset if enabled
-        if (this.usesSynchronization()) {
-            this.#synchronizationOffset = this.#epoch.synchronizeMetronome(this.period)
-        } else {
-            this.#synchronizationOffset = 0
         }
 
         // if we are using an external clock
@@ -1127,8 +1169,7 @@ export default class Timer {
             ppq: this.divisions, swing: this.swingOffset,
             time: currentTime,
             interval: this.period,
-            accurateTiming: this.options.accurate,
-            synchronizationOffset: this.#synchronizationOffset
+            ...this.#joinGrid()
         }
 
         // send command to worker... options
@@ -1139,6 +1180,37 @@ export default class Timer {
             interval: this.period,
             worker: this.timingWorkHandler
         }
+    }
+
+    /** Work out when this start should land on the shared grid. */
+    #joinGrid(): { startAt?: number; startEvery?: number } {
+        this.#synchronizationOffset = 0
+        const { mode, join, beatsPerBar } = this.syncOptions
+        // Network sessions schedule their own starts.
+        if (join === 'immediate' || (mode !== 'local-grid' && mode !== 'system-epoch-grid')) return {}
+        const beat = this.period * this.divisions
+        const every = join === 'next-tick' ? this.period
+            : join === 'next-beat' ? beat
+            : beat * Math.max(1, beatsPerBar ?? 4)
+        const page = performance.now()
+        // The epoch is shared between timers, so point it at this one's reference first.
+        this.applySyncConfiguration()
+        const offset = this.#epoch.getNextTickOffset(every,
+            mode === 'local-grid' ? performance.timeOrigin + page : Date.now())
+        this.#synchronizationOffset = offset
+        const handler = this.timingWorkHandler
+        if (!handler || !('port' in handler)) {
+            return { startAt: performance.timeOrigin + page + offset, startEvery: every / 1000 }
+        }
+        const { context } = handler
+        let grid = contextGrids.get(context)
+        if (!grid?.timers.size) {
+            grid = { origin: context.currentTime - page / 1000, timers: new Set() }
+            contextGrids.set(context, grid)
+        }
+        grid.timers.add(this)
+        this.#leaveGrid = () => grid.timers.delete(this)
+        return { startAt: (page + offset) / 1000 + grid.origin, startEvery: every / 1000 }
     }
 
     /**
@@ -1152,7 +1224,8 @@ export default class Timer {
         const currentTime = this.now
         if (this.#running) {
             this.#pausedAt = currentTime
-            this.#resumeElapsed = this.timeElapsed
+            // Stopping before a synchronised start has nothing to resume.
+            this.#resumeElapsed = Math.max(0, this.timeElapsed)
         }
         this.#running = false
         // cancel the thing thrugh the workers first
@@ -1206,8 +1279,8 @@ export default class Timer {
     }
 
     /**
-     * Get the current synchronization offset
-     * @returns the offset in milliseconds to the next global tick
+     * How long the last start waited to join the shared grid
+     * @returns milliseconds, or 0 without synchronization
      */
     getSynchronizationOffset(): number {
         return this.#synchronizationOffset
@@ -1223,7 +1296,7 @@ export default class Timer {
     }
 
     /**
-     * Enable or disable synchronization for this timer
+     * Enable or disable synchronization for this timer. Applies from the next start.
      * @param enabled whether synchronization should be enabled
      */
     setSynchronized(enabled: boolean): void {

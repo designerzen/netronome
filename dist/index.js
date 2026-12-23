@@ -1,4 +1,4 @@
-import { a as _checkPrivateRedeclaration, c as CMD_START, d as EVENT_READY, f as EVENT_STARTING, i as _classPrivateFieldInitSpec, l as CMD_STOP, m as EVENT_TICK, n as _classPrivateFieldGet2, o as CMD_ADJUST_DRIFT, p as EVENT_STOPPING, r as _assertClassBrand, s as CMD_INITIALISE, t as _classPrivateFieldSet2, u as CMD_UPDATE } from "./classPrivateFieldSet2.js";
+import { a as _checkPrivateRedeclaration, c as CMD_STOP, d as EVENT_READY, f as EVENT_STARTING, i as _classPrivateFieldInitSpec, l as CMD_TERMINATE, m as EVENT_TICK, n as _classPrivateFieldGet2, o as CMD_INITIALISE, p as EVENT_STOPPING, r as _assertClassBrand, s as CMD_START, t as _classPrivateFieldSet2, u as CMD_UPDATE } from "./classPrivateFieldSet2.js";
 // src/tap-tempo.ts
 /**
 * TODO: Implement lienar regression like nayuki
@@ -199,11 +199,13 @@ var Epoch = class Epoch {
 	* ensuring they all tick at the same absolute moments in time.
 	* 
 	* @param tickDuration - Duration of each tick in milliseconds
+	* @param atTime - Unix time in ms to measure from (defaults to now)
 	* @returns Time offset in ms until the next global tick
 	*/
-	getNextTickOffset(tickDuration) {
+	getNextTickOffset(tickDuration, atTime = this.getCurrentTime()) {
 		if (tickDuration <= 0) return 0;
-		const offsetToNextTick = tickDuration - this.getElapsedTime() % tickDuration;
+		const remainder = (atTime - this.referenceEpoch) % tickDuration;
+		const offsetToNextTick = tickDuration - (remainder < 0 ? remainder + tickDuration : remainder);
 		return offsetToNextTick === tickDuration ? 0 : offsetToNextTick;
 	}
 	/**
@@ -287,28 +289,31 @@ var getTimerTypeDescription = (type) => {
 	return {
 		[TIMER_TYPE_AUDIO_CONTEXT]: "Audio Context Worker",
 		[TIMER_TYPE_AUDIO_WORKLET]: "Audio Worklet",
-		[TIMER_TYPE_ELASTIC_AUDIO_WORKLET]: "Elastic Audio Worklet (SharedArrayBuffer)",
+		[TIMER_TYPE_ELASTIC_AUDIO_WORKLET]: "Elastic Audio Worklet",
 		[TIMER_TYPE_ROLLING]: "Rolling Worker",
 		[TIMER_TYPE_SET_INTERVAL]: "SetInterval Worker",
 		[TIMER_TYPE_SET_TIMEOUT]: "SetTimeout Worker"
 	}[type];
 };
 // src/timer-options.ts
+/** Applied when a timer asks for sync without saying how. */
 var DEFAULT_SYNC_OPTIONS = {
 	mode: "local-grid",
 	join: "next-bar",
 	beatsPerBar: 4
 };
 var DEFAULT_TIMER_OPTIONS = {
-	accurate: false,
 	bars: 16,
 	divisions: 24,
 	bpm: 90,
 	contexts: null,
 	type: DEFAULT_TIMER_TYPE,
 	callback: null,
-	sync: DEFAULT_SYNC_OPTIONS,
-	synch: true
+	sync: {
+		...DEFAULT_SYNC_OPTIONS,
+		mode: "off"
+	},
+	synch: false
 };
 // src/timer-worker-types.ts
 var baseUrl = () => {
@@ -319,20 +324,24 @@ var AudioContextWorkerWrapper = () => new Worker(baseUrl() + "workers/timing.aud
 var RollingTimeWorkerWrapper = () => new Worker(baseUrl() + "workers/timing.rolling.worker.js", { type: "module" });
 var SetIntervalWorkerWrapper = () => new Worker(baseUrl() + "workers/timing.setinterval.worker.js", { type: "module" });
 var SetTimeoutWorkerWrapper = () => new Worker(baseUrl() + "workers/timing.settimeout.worker.js", { type: "module" });
+// \0@oxc-project+runtime@0.163.0/helpers/esm/classPrivateMethodInitSpec.js
+function _classPrivateMethodInitSpec(e, a) {
+	_checkPrivateRedeclaration(e, a), a.add(e);
+}
 var NETWORK_SYNC_MODES = ["network-leader", "network-follower"];
 var hasOwn = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
-var normalizeSyncOptions = (options, fallback = DEFAULT_SYNC_OPTIONS) => {
+var normalizeSyncOptions = (options, fallback = DEFAULT_TIMER_OPTIONS.sync) => {
 	if (hasOwn(options, "sync") && options.sync) return {
 		...DEFAULT_SYNC_OPTIONS,
 		...options.sync
 	};
-	if (hasOwn(options, "synch")) return options.synch === false ? {
-		mode: "off",
-		join: DEFAULT_SYNC_OPTIONS.join,
-		beatsPerBar: DEFAULT_SYNC_OPTIONS.beatsPerBar
-	} : { ...DEFAULT_SYNC_OPTIONS };
+	if (hasOwn(options, "synch")) return options.synch ? { ...DEFAULT_SYNC_OPTIONS } : {
+		...DEFAULT_SYNC_OPTIONS,
+		mode: "off"
+	};
 	return { ...fallback };
 };
+var contextGrids = /* @__PURE__ */ new WeakMap();
 /**
 * Resolve a timer type string to its corresponding Worker constructor
 * @param timerType Timer type ID string (e.g., TIMER_TYPE_AUDIO_CONTEXT)
@@ -379,8 +388,14 @@ var _running = /* @__PURE__ */ new WeakMap();
 var _active = /* @__PURE__ */ new WeakMap();
 var _bypassed = /* @__PURE__ */ new WeakMap();
 var _options = /* @__PURE__ */ new WeakMap();
+var _requestedType = /* @__PURE__ */ new WeakMap();
+var _attaching = /* @__PURE__ */ new WeakMap();
+var _destroyed = /* @__PURE__ */ new WeakMap();
+var _leaveGrid = /* @__PURE__ */ new WeakMap();
 var _epoch = /* @__PURE__ */ new WeakMap();
 var _synchronizationOffset = /* @__PURE__ */ new WeakMap();
+/** Give a timer constructed without an AudioContext something to run on. */
+var _Timer_brand = /* @__PURE__ */ new WeakSet();
 var Timer = class {
 	get options() {
 		return _classPrivateFieldGet2(_options, this);
@@ -681,6 +696,7 @@ var Timer = class {
 		});
 	}
 	constructor(options = DEFAULT_TIMER_OPTIONS, isWorklet) {
+		_classPrivateMethodInitSpec(this, _Timer_brand);
 		_classPrivateFieldInitSpec(this, _pausedAt, void 0);
 		_classPrivateFieldInitSpec(this, _resumeElapsed, void 0);
 		_classPrivateFieldInitSpec(this, _workerElapsedOffset, void 0);
@@ -694,6 +710,10 @@ var Timer = class {
 		_classPrivateFieldInitSpec(this, _active, void 0);
 		_classPrivateFieldInitSpec(this, _bypassed, void 0);
 		_classPrivateFieldInitSpec(this, _options, void 0);
+		_classPrivateFieldInitSpec(this, _requestedType, void 0);
+		_classPrivateFieldInitSpec(this, _attaching, void 0);
+		_classPrivateFieldInitSpec(this, _destroyed, void 0);
+		_classPrivateFieldInitSpec(this, _leaveGrid, void 0);
 		_classPrivateFieldInitSpec(this, _epoch, void 0);
 		_classPrivateFieldInitSpec(this, _synchronizationOffset, void 0);
 		_classPrivateFieldSet2(_pausedAt, this, null);
@@ -720,6 +740,7 @@ var Timer = class {
 		_classPrivateFieldSet2(_bypassed, this, false);
 		this.isCompatible = false;
 		this.timingWorkHandler = null;
+		_classPrivateFieldSet2(_destroyed, this, false);
 		_classPrivateFieldSet2(_epoch, this, Epoch.getInstance());
 		_classPrivateFieldSet2(_synchronizationOffset, this, 0);
 		this.getNow = () => performance.timeOrigin + performance.now();
@@ -727,9 +748,11 @@ var Timer = class {
 		this.onUnavailable = () => {};
 		this.loaded = Promise.resolve();
 		const normalizedSync = normalizeSyncOptions(options);
+		_classPrivateFieldSet2(_requestedType, this, options === DEFAULT_TIMER_OPTIONS ? void 0 : options.type);
 		options = {
 			...DEFAULT_TIMER_OPTIONS,
 			...options,
+			type: options.type ?? DEFAULT_TIMER_OPTIONS.type,
 			sync: normalizedSync,
 			synch: normalizedSync.mode !== "off"
 		};
@@ -861,6 +884,11 @@ var Timer = class {
 			this.onTick(timePassed, expected, drift, level, intervals, lag, true, audioTiming);
 		}
 	}
+	/** Render health from the elastic worklet, or null on other engines. */
+	get metrics() {
+		const handler = this.timingWorkHandler;
+		return handler && "getMetrics" in handler ? handler.getMetrics() : null;
+	}
 	/**
 	* Set the worklet as the main timing mechanism
 	* @param type URL or identifier
@@ -937,6 +965,18 @@ var Timer = class {
 		return null;
 	}
 	/**
+	* Stop and release the worker or worklet. The timer cannot be started again.
+	* A supplied AudioContext stays open.
+	*/
+	async destroy() {
+		if (_classPrivateFieldGet2(_destroyed, this)) return;
+		_classPrivateFieldSet2(_destroyed, this, true);
+		await Promise.allSettled([this.loaded, _classPrivateFieldGet2(_attaching, this)]);
+		this.loaded = Promise.resolve();
+		await this.unsetTimingWorker();
+		this.callback = void 0;
+	}
+	/**
 	* Unregister any Worker set
 	* @returns boolean success
 	*/
@@ -988,9 +1028,10 @@ var Timer = class {
 			switch (data.event) {
 				case EVENT_READY: break;
 				case EVENT_STARTING:
-					this.startTime = time - _classPrivateFieldGet2(_resumeElapsed, this);
+					const begins = time + (data.delay ?? 0) / this.clockUnitsToSecondsScale;
+					this.startTime = begins - _classPrivateFieldGet2(_resumeElapsed, this);
 					_classPrivateFieldSet2(_pausedAt, this, null);
-					_classPrivateFieldSet2(_transportAnchorClockTime, this, time);
+					_classPrivateFieldSet2(_transportAnchorClockTime, this, begins);
 					_classPrivateFieldSet2(_running, this, true);
 					break;
 				case EVENT_TICK: for (const tick of data.ticks ?? [data]) this.createTick(tick.intervals, data.time, {
@@ -1023,6 +1064,7 @@ var Timer = class {
 	*/
 	disconnectWorker(worker, setStopped = true) {
 		if (!worker) return;
+		_classPrivateFieldGet2(_leaveGrid, this)?.call(this);
 		worker.onmessage = (e) => {
 			switch (e.data.event) {
 				case EVENT_STOPPING: if (setStopped) _classPrivateFieldSet2(_running, this, false);
@@ -1077,9 +1119,16 @@ var Timer = class {
 			this.applySyncConfiguration();
 		}
 		await this.loaded;
+		if (!this.timingWorkHandler && !_classPrivateFieldGet2(_bypassed, this) && !_classPrivateFieldGet2(_destroyed, this)) {
+			_classPrivateFieldGet2(_attaching, this) ?? _classPrivateFieldSet2(_attaching, this, _assertClassBrand(_Timer_brand, this, _attachEngine).call(this).finally(() => {
+				_classPrivateFieldSet2(_attaching, this, void 0);
+			}));
+			await _classPrivateFieldGet2(_attaching, this);
+		}
+		if (_classPrivateFieldGet2(_destroyed, this)) throw new Error("This timer has been destroyed");
 		const currentTime = this.now;
 		if (!_classPrivateFieldGet2(_running, this)) {
-			_classPrivateFieldSet2(_resumeElapsed, this, _classPrivateFieldGet2(_pausedAt, this) === null ? 0 : this.timeElapsed);
+			_classPrivateFieldSet2(_resumeElapsed, this, _classPrivateFieldGet2(_pausedAt, this) === null ? 0 : Math.max(0, this.timeElapsed));
 			const expected = _classPrivateFieldGet2(_pausedAt, this) === null ? 0 : this.getTransportElapsedNow();
 			_classPrivateFieldSet2(_workerElapsedOffset, this, _classPrivateFieldGet2(_resumeElapsed, this) * (_classPrivateFieldGet2(_clockTimeToElapsedScale, this) || this.clockUnitsToSecondsScale));
 			_classPrivateFieldSet2(_expectedAtTempoChange, this, expected);
@@ -1089,8 +1138,6 @@ var Timer = class {
 			_classPrivateFieldSet2(_transportAnchorClockTime, this, currentTime);
 		}
 		if (callback) this.setCallback(callback);
-		if (this.usesSynchronization()) _classPrivateFieldSet2(_synchronizationOffset, this, _classPrivateFieldGet2(_epoch, this).synchronizeMetronome(this.period));
-		else _classPrivateFieldSet2(_synchronizationOffset, this, 0);
 		if (_classPrivateFieldGet2(_bypassed, this)) {
 			this.startTime = currentTime - _classPrivateFieldGet2(_resumeElapsed, this);
 			_classPrivateFieldSet2(_pausedAt, this, null);
@@ -1109,8 +1156,7 @@ var Timer = class {
 			swing: this.swingOffset,
 			time: currentTime,
 			interval: this.period,
-			accurateTiming: this.options.accurate,
-			synchronizationOffset: _classPrivateFieldGet2(_synchronizationOffset, this)
+			..._assertClassBrand(_Timer_brand, this, _joinGrid).call(this)
 		};
 		this.postMessage(payload);
 		return {
@@ -1128,7 +1174,7 @@ var Timer = class {
 		const currentTime = this.now;
 		if (_classPrivateFieldGet2(_running, this)) {
 			_classPrivateFieldSet2(_pausedAt, this, currentTime);
-			_classPrivateFieldSet2(_resumeElapsed, this, this.timeElapsed);
+			_classPrivateFieldSet2(_resumeElapsed, this, Math.max(0, this.timeElapsed));
 		}
 		_classPrivateFieldSet2(_running, this, false);
 		this.disconnectWorker(this.timingWorkHandler);
@@ -1165,8 +1211,8 @@ var Timer = class {
 		return -1;
 	}
 	/**
-	* Get the current synchronization offset
-	* @returns the offset in milliseconds to the next global tick
+	* How long the last start waited to join the shared grid
+	* @returns milliseconds, or 0 without synchronization
 	*/
 	getSynchronizationOffset() {
 		return _classPrivateFieldGet2(_synchronizationOffset, this);
@@ -1180,7 +1226,7 @@ var Timer = class {
 		return _classPrivateFieldGet2(_epoch, this).getTickNumber(this.period);
 	}
 	/**
-	* Enable or disable synchronization for this timer
+	* Enable or disable synchronization for this timer. Applies from the next start.
 	* @param enabled whether synchronization should be enabled
 	*/
 	setSynchronized(enabled) {
@@ -1276,6 +1322,45 @@ var Timer = class {
 		});
 	}
 };
+async function _attachEngine() {
+	const type = _classPrivateFieldGet2(_options, this).type;
+	if (typeof type === "string" && isWorkletTimerType(type) && this.audioContext) await this.setTimingWorklet(type, _classPrivateFieldGet2(_options, this).processor || "", this.audioContext);
+	else if (typeof _classPrivateFieldGet2(_requestedType, this) === "string" && isWorkletTimerType(_classPrivateFieldGet2(_requestedType, this))) throw new Error(`The ${type} engine needs an AudioContext. Pass audioContext, or choose a worker engine such as ${TIMER_TYPE_SET_TIMEOUT}.`);
+	else if (_classPrivateFieldGet2(_requestedType, this) === void 0 && await this.setTimingWorker("set-timeout")) _classPrivateFieldGet2(_options, this).type = TIMER_TYPE_SET_TIMEOUT;
+	if (!this.timingWorkHandler) throw new Error(`Could not load the ${String(type)} timing engine`);
+}
+/** Work out when this start should land on the shared grid. */
+function _joinGrid() {
+	_classPrivateFieldSet2(_synchronizationOffset, this, 0);
+	const { mode, join, beatsPerBar } = this.syncOptions;
+	if (join === "immediate" || mode !== "local-grid" && mode !== "system-epoch-grid") return {};
+	const beat = this.period * this.divisions;
+	const every = join === "next-tick" ? this.period : join === "next-beat" ? beat : beat * Math.max(1, beatsPerBar ?? 4);
+	const page = performance.now();
+	this.applySyncConfiguration();
+	const offset = _classPrivateFieldGet2(_epoch, this).getNextTickOffset(every, mode === "local-grid" ? performance.timeOrigin + page : Date.now());
+	_classPrivateFieldSet2(_synchronizationOffset, this, offset);
+	const handler = this.timingWorkHandler;
+	if (!handler || !("port" in handler)) return {
+		startAt: performance.timeOrigin + page + offset,
+		startEvery: every / 1e3
+	};
+	const { context } = handler;
+	let grid = contextGrids.get(context);
+	if (!grid?.timers.size) {
+		grid = {
+			origin: context.currentTime - page / 1e3,
+			timers: /* @__PURE__ */ new Set()
+		};
+		contextGrids.set(context, grid);
+	}
+	grid.timers.add(this);
+	_classPrivateFieldSet2(_leaveGrid, this, () => grid.timers.delete(this));
+	return {
+		startAt: (page + offset) / 1e3 + grid.origin,
+		startEvery: every / 1e3
+	};
+}
 // src/timer-global.ts
 /**
 * Public API wrapper for the Timer class
@@ -1284,13 +1369,13 @@ var globalTimer = null;
 /**
 * Start a timer with a callback
 * @param callback - Function to call on each tick
-* @param interval - Interval in milliseconds
+* @param interval - Milliseconds between callbacks
 * @param options - Timer options (can include 'type' for worker URI)
 * @returns Timer instance
 */
 function startTimer(callback, interval = 1e3, options = {}) {
 	if (globalTimer && options.type && globalTimer.timingWorkHandler) {
-		globalTimer.stopTimer();
+		globalTimer.destroy();
 		globalTimer = null;
 	}
 	if (!globalTimer) globalTimer = new Timer({
@@ -1298,7 +1383,7 @@ function startTimer(callback, interval = 1e3, options = {}) {
 		callback
 	});
 	globalTimer.setCallback(callback);
-	globalTimer.BPM = 6e4 / interval;
+	setTimeBetween(interval);
 	globalTimer.start();
 	return { timer: globalTimer };
 }
@@ -1315,10 +1400,10 @@ function stopTimer() {
 }
 /**
 * Set the time between ticks
-* @param interval - Interval in milliseconds
+* @param interval - Milliseconds between callbacks
 */
 function setTimeBetween(interval) {
-	if (globalTimer) globalTimer.BPM = 6e4 / interval;
+	if (globalTimer) globalTimer.timeBetween = interval * globalTimer.divisions;
 }
 /**
 * Reset the global timer
@@ -1448,10 +1533,6 @@ var AudioTimer = class extends Timer {
 		return await super.startTimer(callback, options);
 	}
 };
-// \0@oxc-project+runtime@0.163.0/helpers/esm/classPrivateMethodInitSpec.js
-function _classPrivateMethodInitSpec(e, a) {
-	_checkPrivateRedeclaration(e, a), a.add(e);
-}
 // src/sync-session.ts
 /** About one minute of history at the default 250 ms ping interval. */
 var DEFAULT_SYNC_SESSION_SAMPLE_WINDOW = 240;
@@ -2297,6 +2378,7 @@ var Transport = class {
 	constructor(options = {}) {
 		this.listeners = /* @__PURE__ */ new Set();
 		this.observers = /* @__PURE__ */ new Set();
+		this.dropObservers = /* @__PURE__ */ new Set();
 		this.notifications = [];
 		this.position = 0;
 		this.time = 0;
@@ -2346,6 +2428,16 @@ var Transport = class {
 			this.observers.delete(callback);
 		};
 	}
+	/**
+	* Called once after a stall that skipped notes. Late notes are never played.
+	* Raise lookaheadMs if this fires.
+	*/
+	onDropped(callback) {
+		this.dropObservers.add(callback);
+		return () => {
+			this.dropObservers.delete(callback);
+		};
+	}
 	setTempo(bpm, when) {
 		this.edit({ bpm }, when);
 	}
@@ -2383,6 +2475,8 @@ var Transport = class {
 	pump() {
 		const now = this.context.currentTime;
 		const end = now + this.lookaheadMs / 1e3;
+		let from;
+		let to;
 		while (this.timer !== void 0 && this.time <= end + 1e-9) {
 			if (this.pending && this.position >= this.pending.position - 1e-8) {
 				Object.assign(this.settings, this.pending.edit);
@@ -2393,6 +2487,7 @@ var Transport = class {
 			const tick = Math.round(this.position * ppq);
 			const quarters = Math.min(Math.floor((now - this.time) * bpm / 60) - 1, this.pending ? Math.floor(this.pending.position - this.position) : 1e400);
 			if (quarters > 0) {
+				from ?? (from = this.position);
 				this.position += quarters;
 				this.time += quarters * 60 / bpm;
 				continue;
@@ -2405,7 +2500,11 @@ var Transport = class {
 			const delay = (i) => Math.min(i, ppq - i) * swing;
 			this.position = (tick + 1) / ppq;
 			this.time += gap * (1 + delay(phase + 1) - delay(phase));
-			if (audioTime < now - 1e-9) continue;
+			if (audioTime < now - 1e-9) {
+				from ?? (from = position);
+				continue;
+			}
+			if (from !== void 0) to ?? (to = position);
 			const event = {
 				audioTime,
 				bar,
@@ -2417,9 +2516,19 @@ var Transport = class {
 			if (this.observers.size && tick % (this.beatLength * ppq) === 0) this.notifications.push(event);
 			for (const { length, callback } of this.listeners) if (tick % (length * ppq) === 0) callback(event);
 		}
+		if (from !== void 0) this.reportDrop(from, to ?? this.position);
 		let latest;
 		while (this.notifications.length && this.notifications[0].audioTime <= now + 1e-9) latest = this.notifications.shift();
 		if (latest) for (const callback of this.observers) callback(latest);
+	}
+	reportDrop(from, to) {
+		let notes = 0;
+		for (const { length } of this.listeners) notes += Math.ceil(to / length - 1e-8) - Math.ceil(from / length - 1e-8);
+		if (notes) for (const callback of this.dropObservers) callback({
+			notes,
+			from,
+			to
+		});
 	}
 	stop() {
 		this.generation++;
@@ -2432,9 +2541,10 @@ var Transport = class {
 		this.stop();
 		this.listeners.clear();
 		this.observers.clear();
+		this.dropObservers.clear();
 		if (this.ownsContext && this.context.state !== "closed") await this.context.close();
 	}
 };
-export { AudioClock, AudioContextWorkerWrapper, AudioTimer, CMD_ADJUST_DRIFT, CMD_INITIALISE, CMD_START, CMD_STOP, CMD_UPDATE, DEFAULT_PPQ, DEFAULT_QUANTUM, DEFAULT_SYNC_OPTIONS, DEFAULT_SYNC_SESSION_SAMPLE_WINDOW, DEFAULT_TIMER_OPTIONS, DEFAULT_TIMER_TYPE, EVENT_READY, EVENT_STARTING, EVENT_STOPPING, EVENT_TICK, MAX_PPQ, MICROSECONDS_PER_MINUTE, NetworkSession, PPQ_OPTIONS, RollingTimeWorkerWrapper, SECONDS_PER_MINUTE, SetIntervalWorkerWrapper, SetTimeoutWorkerWrapper, SyncSession, TIMER_TYPES, TIMER_TYPE_AUDIO_CONTEXT, TIMER_TYPE_AUDIO_WORKLET, TIMER_TYPE_ELASTIC_AUDIO_WORKLET, TIMER_TYPE_OPTIONS, TIMER_TYPE_ROLLING, TIMER_TYPE_SET_INTERVAL, TIMER_TYPE_SET_TIMEOUT, Ticks, Timer, Transport, WORKLET_TIMER_TYPES, WebRTCSyncController, convertBPMToPeriod, convertMIDIClockIntervalToBPM, convertPeriodToBPM, createTimer, createWebRTCSyncController, formatTimeStampFromSeconds, getTimer, getTimerTypeDescription, isNetworkTransport, isPPQ, isQuantum, isValidTimerType, isWorkletTimerType, networkTickTime, positionAt, resetTimer, secondsToTicks, setTimeBetween, startTimer, stopTimer, tapTempo, tapTempoQuick };
+export { AudioClock, AudioContextWorkerWrapper, AudioTimer, CMD_INITIALISE, CMD_START, CMD_STOP, CMD_TERMINATE, CMD_UPDATE, DEFAULT_PPQ, DEFAULT_QUANTUM, DEFAULT_SYNC_OPTIONS, DEFAULT_SYNC_SESSION_SAMPLE_WINDOW, DEFAULT_TIMER_OPTIONS, DEFAULT_TIMER_TYPE, EVENT_READY, EVENT_STARTING, EVENT_STOPPING, EVENT_TICK, MAX_PPQ, MICROSECONDS_PER_MINUTE, NetworkSession, PPQ_OPTIONS, RollingTimeWorkerWrapper, SECONDS_PER_MINUTE, SetIntervalWorkerWrapper, SetTimeoutWorkerWrapper, SyncSession, TIMER_TYPES, TIMER_TYPE_AUDIO_CONTEXT, TIMER_TYPE_AUDIO_WORKLET, TIMER_TYPE_ELASTIC_AUDIO_WORKLET, TIMER_TYPE_OPTIONS, TIMER_TYPE_ROLLING, TIMER_TYPE_SET_INTERVAL, TIMER_TYPE_SET_TIMEOUT, Ticks, Timer, Transport, WORKLET_TIMER_TYPES, WebRTCSyncController, convertBPMToPeriod, convertMIDIClockIntervalToBPM, convertPeriodToBPM, createTimer, createWebRTCSyncController, formatTimeStampFromSeconds, getTimer, getTimerTypeDescription, isNetworkTransport, isPPQ, isQuantum, isValidTimerType, isWorkletTimerType, networkTickTime, positionAt, resetTimer, secondsToTicks, setTimeBetween, startTimer, stopTimer, tapTempo, tapTempoQuick };
 
 //# sourceMappingURL=index.js.map

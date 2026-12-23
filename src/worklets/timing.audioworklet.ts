@@ -4,7 +4,6 @@ import baseCode from './timing-base.js?raw'
 type TimingMessage = {
 	command?: string
 	event?: string
-	accurateTiming?: boolean
 	interval?: number
 	time?: number
 	intervals?: number
@@ -46,9 +45,8 @@ export const createTimingWorklet = async (context: AudioContext): Promise<Timing
 }
 
 import {
-	CMD_INITIALISE,
-	CMD_START,CMD_STOP,CMD_UPDATE,
-	EVENT_READY, EVENT_STARTING, EVENT_STOPPING, EVENT_TICK
+	CMD_START, CMD_STOP, CMD_TERMINATE,
+	EVENT_TICK
 } from '../timer-event-types'
 
 /**
@@ -70,17 +68,12 @@ export default class TimingAudioWorkletNode extends AudioWorkletNode {
 	}
 	
 	#interval: number = 10
-	accurateTiming: boolean = false
-	
 	onmessage?: (event: MessageEvent<TimingMessage>) => void
 
-	constructor(audioContext: AudioContext, accurateTiming: boolean = false) 
+	constructor(audioContext: AudioContext) 
 	{
 		super(audioContext, "timing-processor")
-		this.accurateTiming = accurateTiming
 		this.port.onmessage = this.onMessageReceived.bind(this)
-		this.postMessage({command:CMD_INITIALISE, accurateTiming})
-		// this.start()
 	}
 
 	/**
@@ -100,7 +93,7 @@ export default class TimingAudioWorkletNode extends AudioWorkletNode {
 		if (interval !== undefined) {
 			this.#interval = interval
 		}
-		this.postMessage({command:CMD_START, interval:this.#interval, accurateTiming:this.accurateTiming })
+		this.postMessage({command:CMD_START, interval:this.#interval })
 	}
 
 	stop(): void {
@@ -111,7 +104,8 @@ export default class TimingAudioWorkletNode extends AudioWorkletNode {
 	 * PUBLIC: To match other Worker style APIs
 	 */
 	terminate(): void {
-		this.port.close()
+		this.port.onmessage = null
+		this.port.postMessage({ command: CMD_TERMINATE })
 		this.disconnect()
 	}
 

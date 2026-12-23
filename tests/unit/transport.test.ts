@@ -47,6 +47,32 @@ describe('audio scheduling', () => {
         expect(scheduled[2]).toBeCloseTo(.6)
         await transport.destroy()
     })
+    it('reports each skipped note once after a stall', async () => {
+        vi.useFakeTimers()
+        const context = { currentTime: 0, state: 'running' } as AudioContext
+        const transport = new Transport({ context, ppq: 96 })
+        const played: number[] = []
+        const dropped = vi.fn()
+        transport.schedule('8n', e => played.push(e.position))
+        transport.schedule('4n', () => {})
+        const unsubscribe = transport.onDropped(dropped)
+        await transport.start()
+        expect(played).toEqual([0])
+        // Playback began at 0.1 s, so position 3.8 is due at 2 s.
+        Object.assign(context, { currentTime: 2 })
+        vi.advanceTimersByTime(25)
+        expect(played).toEqual([0, 4])
+        expect(dropped).toHaveBeenCalledTimes(1)
+        // Seven eighths and three quarters, ending at the first tick that is still on time.
+        expect(dropped.mock.calls[0][0]).toMatchObject({ notes: 10, to: expect.closeTo(3.8, 1) })
+        vi.advanceTimersByTime(25)
+        expect(dropped).toHaveBeenCalledTimes(1)
+        unsubscribe()
+        Object.assign(context, { currentTime: 6 })
+        vi.advanceTimersByTime(25)
+        expect(dropped).toHaveBeenCalledTimes(1)
+        await transport.destroy()
+    })
     it('rejects invalid grids', () => {
         expect(() => new Transport({ bpm: 0 })).toThrow()
         expect(() => new Transport({ ppq: 1, timeSignature: [6, 8] })).toThrow()

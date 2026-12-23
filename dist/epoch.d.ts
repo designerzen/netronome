@@ -29,9 +29,10 @@ export default class Epoch {
      * ensuring they all tick at the same absolute moments in time.
      *
      * @param tickDuration - Duration of each tick in milliseconds
+     * @param atTime - Unix time in ms to measure from (defaults to now)
      * @returns Time offset in ms until the next global tick
      */
-    getNextTickOffset(tickDuration: number): number;
+    getNextTickOffset(tickDuration: number, atTime?: number): number;
     /**
      * Get the reference epoch timestamp
      */

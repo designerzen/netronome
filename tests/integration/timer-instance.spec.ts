@@ -15,7 +15,6 @@ describe.skipIf(skipInNode)('Timer Instance Behavior', () => {
       bpm: 120,
       bars: 16,
       divisions: 24,
-      accurate: false,
     })
   })
 
@@ -192,9 +191,6 @@ describe.skipIf(skipInNode)('Timer Instance Behavior', () => {
       expect(timer.options.divisions).toBe(24)
     })
 
-    it('should track accurate mode setting', () => {
-      expect(timer.options.accurate).toBe(false)
-    })
   })
 
   describe('Synchronization Management', () => {

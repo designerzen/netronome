@@ -65,19 +65,16 @@ test.describe('Worker Type Behavior', () => {
       await expect(timerItem).toBeVisible()
     })
 
-    test(`${workerType.label} worker with accurate mode should track metrics`, async ({
+    test(`${workerType.label} worker should track metrics`, async ({
       page,
     }) => {
       await page.goto('./')
 
       const nameInput = page.locator('#new-timer-name')
-      await nameInput.fill(`${workerType.label} Accurate`)
+      await nameInput.fill(`${workerType.label} Metrics`)
 
       const bpmInput = page.locator('#new-timer-bpm')
       await bpmInput.fill(TIMER_BPM.toString())
-
-      const accurateCheckbox = page.locator('#new-timer-accurate')
-      await accurateCheckbox.check()
 
       const workerSelect = page.locator('#new-timer-worker')
       await workerSelect.selectOption(workerType.name)

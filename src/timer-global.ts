@@ -8,7 +8,7 @@ let globalTimer: Timer | null = null
 /**
  * Start a timer with a callback
  * @param callback - Function to call on each tick
- * @param interval - Interval in milliseconds
+ * @param interval - Milliseconds between callbacks
  * @param options - Timer options (can include 'type' for worker URI)
  * @returns Timer instance
  */
@@ -19,7 +19,7 @@ export function startTimer(
 ) {
   // If worker type changed, recreate timer with new worker
   if (globalTimer && options.type && globalTimer.timingWorkHandler) {
-    globalTimer.stopTimer()
+    void globalTimer.destroy()
     globalTimer = null
   }
 
@@ -31,7 +31,7 @@ export function startTimer(
   }
 
   globalTimer.setCallback(callback)
-  globalTimer.BPM = (60000 / interval) // Convert ms interval to BPM
+  setTimeBetween(interval)
   globalTimer.start()
 
   return {
@@ -55,11 +55,12 @@ export function stopTimer() {
 
 /**
  * Set the time between ticks
- * @param interval - Interval in milliseconds
+ * @param interval - Milliseconds between callbacks
  */
 export function setTimeBetween(interval: number) {
   if (globalTimer) {
-    globalTimer.BPM = (60000 / interval)
+    // The Timer setter takes the length of a whole beat.
+    globalTimer.timeBetween = interval * globalTimer.divisions
   }
 }
 

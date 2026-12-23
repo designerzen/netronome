@@ -9,16 +9,25 @@ export class PulseGrid {
         this.period = options.interval / 1000
     }
 
+    /** When to begin. A join point that has already passed moves on to the next one. */
+    static startTime(now, { startAt, startEvery }) {
+        if (!Number.isFinite(startAt)) return now
+        if (startAt >= now || !(startEvery > 0)) return Math.max(now, startAt)
+        return startAt + Math.ceil((now - startAt) / startEvery) * startEvery
+    }
+
     positionAt(now) {
         return this.position + (now - this.anchor) / (this.period * this.ppq)
     }
 
     update(now, options) {
+        // Before the first beat there is no phase to keep. Hold the start time.
+        if (now < this.anchor) now = this.anchor
         this.position = this.positionAt(now)
         this.anchor = now
         if (options.ppq && options.ppq !== this.ppq) {
             this.ppq = options.ppq
-            this.index = Math.floor(this.position * this.ppq + 1e-8) + 1
+            if (this.count) this.index = Math.floor(this.position * this.ppq + 1e-8) + 1
         }
         this.period = options.interval / 1000
         this.swing = options.swing ?? this.swing

@@ -21,6 +21,10 @@ export interface ITimerControl {
  */
 export type TimingHandler = Worker | AudioWorkletNode | null;
 export type SyncMode = 'off' | 'local-grid' | 'system-epoch-grid' | 'network-leader' | 'network-follower';
+/**
+ * Where a synchronised timer may start. Joining at a beat or bar delays the first tick
+ * until that boundary. next-tick aligns pulses but not beats. immediate does not wait.
+ */
 export type SyncJoinMode = 'immediate' | 'next-tick' | 'next-beat' | 'next-bar';
 export type SyncStatus = 'free' | 'probing' | 'locking' | 'armed' | 'locked' | 'degraded';
 export interface SyncOptionsBase {
@@ -85,6 +89,17 @@ export interface AudioTickTiming {
     sampleRate?: number;
 }
 /**
+ * Render health measured by the elastic worklet since the timer last started.
+ */
+export interface RenderMetrics {
+    /** Times the audio clock fell behind wall time by more than 5 ms. */
+    underruns: number;
+    /** Total audio time lost to underruns, in milliseconds. */
+    lostTimeMs: number;
+    /** Spread of render callback times over the last second. Includes the device buffer size. */
+    renderJitterMs: number;
+}
+/**
  * Callback event fired on each timer tick
  */
 export interface TimerCallbackEvent {
@@ -112,12 +127,12 @@ export interface TimerCallbackEvent {
  * Configuration options for creating a Timer instance
  */
 export interface TimerOptions {
+    /** Defaults to the elastic worklet, or a set-timeout worker when there is no audioContext. */
+    type?: string | WorkerWrapper;
     bars?: number;
     divisions?: number;
     bpm?: number;
-    accurate?: boolean;
     contexts?: Record<string, unknown> | null;
-    type?: string | WorkerWrapper;
     processor?: string;
     callback?: ((event: TimerCallbackEvent) => void) | null;
     audioContext?: AudioContext;
