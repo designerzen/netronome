@@ -9,6 +9,7 @@ export default defineConfig({
     workers: 1,
     // Shared CI machines stall for longer than some timing limits allow.
     retries: process.env.CI ? 2 : 0,
+    reporter: process.env.CI ? [['list'], ['github']] : 'list',
     use: { baseURL },
     projects: [
         { name: 'chromium', use: { browserName: 'chromium' } },
