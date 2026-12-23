@@ -1,5 +1,6 @@
 import gridCode from '../pulse-grid.js?raw'
 import baseCode from './timing-base.js?raw'
+import { loadModule } from './load-module'
 import { CMD_START, CMD_STOP, CMD_TERMINATE, CMD_UPDATE } from '../timer-event-types'
 import type { RenderMetrics } from '../timer-interfaces'
 
@@ -19,12 +20,10 @@ type ElasticTimingMessage = Partial<RenderMetrics> & {
 let processorURL: string | null = null
 
 const getProcessorURL = async (): Promise<string> => {
-	if (processorURL) {
-		return processorURL
-	}
 	const processorCode = await import('./elastic-timing.audioworklet-processor.js?raw').then(m => m.default)
-	const blob = new Blob([gridCode, "\n", baseCode, "\n", processorCode], { type: 'application/javascript' })
-	processorURL = URL.createObjectURL(blob)
+	// Timers created together all reach this line, and must share one URL.
+	processorURL ??= URL.createObjectURL(
+		new Blob([gridCode, "\n", baseCode, "\n", processorCode], { type: 'application/javascript' }))
 	return processorURL
 }
 
@@ -36,7 +35,7 @@ const getProcessorURL = async (): Promise<string> => {
 export const createElasticTimingWorklet = async (context: AudioContext): Promise<ElasticTimingAudioWorkletNode> => {
 	try {
 		const url = await getProcessorURL()
-		await context.audioWorklet.addModule(url)
+		await loadModule(context, url)
 	} catch (error) {
 		throw new Error(`Failed to load ElasticTiming AudioWorklet processor: ${error instanceof Error ? error.message : String(error)}`)
 	}

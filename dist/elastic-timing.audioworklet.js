@@ -1,18 +1,16 @@
-import { n as pulse_grid_default, t as timing_base_default } from "./timing-base.js";
+import { t as loadModule } from "./load-module.js";
 import { c as CMD_STOP, i as _classPrivateFieldInitSpec, l as CMD_TERMINATE, n as _classPrivateFieldGet2, s as CMD_START, t as _classPrivateFieldSet2, u as CMD_UPDATE } from "./classPrivateFieldSet2.js";
 // src/worklets/elastic-timing.audioworklet.ts
 var processorURL = null;
 var getProcessorURL = async () => {
-	if (processorURL) return processorURL;
 	const processorCode = await import("./elastic-timing.audioworklet-processor.js").then((m) => m.default);
-	const blob = new Blob([
-		pulse_grid_default,
+	processorURL ?? (processorURL = URL.createObjectURL(new Blob([
+		"// Self-contained for both module workers and Blob worklets.\n// Times are seconds, position is in quarter notes.\nexport class PulseGrid {\n    constructor(now, options) {\n        this.anchor = now\n        this.position = this.index = this.count = 0\n        this.ppq = options.ppq ?? 24\n        this.swing = options.swing ?? 0\n        this.period = options.interval / 1000\n    }\n\n    /** When to begin. A join point that has already passed moves on to the next one. */\n    static startTime(now, { startAt, startEvery }) {\n        if (!Number.isFinite(startAt)) return now\n        if (startAt >= now || !(startEvery > 0)) return Math.max(now, startAt)\n        return startAt + Math.ceil((now - startAt) / startEvery) * startEvery\n    }\n\n    positionAt(now) {\n        return this.position + (now - this.anchor) / (this.period * this.ppq)\n    }\n\n    update(now, options) {\n        // Before the first beat there is no phase to keep. Hold the start time.\n        if (now < this.anchor) now = this.anchor\n        this.position = this.positionAt(now)\n        this.anchor = now\n        if (options.ppq && options.ppq !== this.ppq) {\n            this.ppq = options.ppq\n            if (this.count) this.index = Math.floor(this.position * this.ppq + 1e-8) + 1\n        }\n        this.period = options.interval / 1000\n        this.swing = options.swing ?? this.swing\n    }\n\n    get next() {\n        return this.anchor + (this.index + (this.index % 2 ? this.swing : 0)\n            - this.position * this.ppq) * this.period\n    }\n\n    drain(now, maxAge) {\n        if (!(this.period > 0) || this.next > now + 1e-9) return\n        // Resume at the live grid after a stall. Retain the gap in sequence numbers.\n        if (this.next < now - maxAge) {\n            const skipped = Math.max(0, Math.floor(this.positionAt(now) * this.ppq) - this.index)\n            this.index += skipped\n            this.count += skipped\n        }\n        const ticks = []\n        while (this.next <= now + 1e-9 && ticks.length < 512) {\n            ticks.push({ intervals: this.count++, scheduled: this.next })\n            this.index++\n        }\n        return ticks\n    }\n}\n",
 		"\n",
-		timing_base_default,
+		"// PulseGrid and this class are prepended to both processor modules.\nclass TimingProcessor extends AudioWorkletProcessor {\n    constructor() {\n        super()\n        this.port.onmessage = ({ data }) => this.command(data)\n        this.port.postMessage({ event: 'ready' })\n    }\n\n    command(data) {\n        switch (data.command) {\n            case 'start':\n                if (this.grid) break\n                this.startTime = PulseGrid.startTime(currentTime, data)\n                this.interval = data.interval ?? 250\n                this.grid = new PulseGrid(this.startTime, { ...data, interval: this.interval })\n                this.port.postMessage({ event: 'starting', time: 0, intervals: 0,\n                    delay: this.startTime - currentTime })\n                this.emitTicks()\n                break\n            case 'stop':\n                this.port.postMessage({ event: 'stopping', time: currentTime - this.startTime,\n                    intervals: this.grid?.count ?? 0 })\n                this.grid = undefined\n                break\n            case 'update':\n                if (!this.grid) break\n                this.emitTicks()\n                this.interval = data.interval ?? this.interval\n                this.grid.update(currentTime, { ...data, interval: this.interval })\n                break\n            case 'terminate':\n                this.grid = undefined\n                this.terminated = true\n                this.port.close()\n                break\n        }\n    }\n\n    emitTicks(frames = 128) {\n        const batch = this.grid?.drain(currentTime, Math.max(2 * frames / sampleRate, this.grid.period * 4))\n        if (!batch?.length) return\n        this.port.postMessage({ event: 'tick', time: currentTime - this.startTime,\n            contextTimeSeconds: currentTime, audioFrame: currentFrame, sampleRate,\n            ticks: batch.map(({ intervals, scheduled }) => ({ intervals,\n                scheduledContextTimeSeconds: scheduled, expected: scheduled - this.startTime })) })\n    }\n\n    process(inputs, outputs) {\n        for (let i = 0; i < Math.min(inputs.length, outputs.length); i++) {\n            for (let ch = 0; ch < Math.min(inputs[i].length, outputs[i].length); ch++) {\n                outputs[i][ch].set(inputs[i][ch])\n            }\n        }\n        this.emitTicks(outputs[0]?.[0]?.length)\n        // Returning true keeps a disconnected node rendering until the context closes.\n        return !this.terminated\n    }\n}\n",
 		"\n",
 		processorCode
-	], { type: "application/javascript" });
-	processorURL = URL.createObjectURL(blob);
+	], { type: "application/javascript" })));
 	return processorURL;
 };
 /**
@@ -23,7 +21,7 @@ var getProcessorURL = async () => {
 var createElasticTimingWorklet = async (context) => {
 	try {
 		const url = await getProcessorURL();
-		await context.audioWorklet.addModule(url);
+		await loadModule(context, url);
 	} catch (error) {
 		throw new Error(`Failed to load ElasticTiming AudioWorklet processor: ${error instanceof Error ? error.message : String(error)}`);
 	}

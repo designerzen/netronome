@@ -1,5 +1,6 @@
 import gridCode from '../pulse-grid.js?raw'
 import baseCode from './timing-base.js?raw'
+import { loadModule } from './load-module'
 // Interface type for message structure - TypeScript only, stripped from output
 type TimingMessage = {
 	command?: string
@@ -36,7 +37,7 @@ const getProcessorURL = (): string => {
 export const createTimingWorklet = async (context: AudioContext): Promise<TimingAudioWorkletNode> =>{
 	try{
 		const url = getProcessorURL()
-		await context.audioWorklet.addModule(url)
+		await loadModule(context, url)
 	}catch(error){
 		throw new Error(`Failed to load AudioWorklet processor: ${error instanceof Error ? error.message : String(error)}`)
 	}

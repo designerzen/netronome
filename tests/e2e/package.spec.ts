@@ -22,12 +22,17 @@ test('a timer runs without an audio context', async ({ page }) => {
         const { Timer } = await import('/pkg/index.js' as string)
         const timer = new Timer({ bpm: 120, divisions: 24 })
         let ticks = 0
-        // Starting twice must not attach two engines.
-        await Promise.all([timer.startTimer(() => ticks++), timer.start()])
+        const called = performance.now()
+        // Loading the worker can take a while on a cold start, so count from the first tick.
+        const startup = await new Promise<number>(resolve => {
+            // Starting twice must not attach two engines.
+            void timer.startTimer(() => { if (!ticks++) resolve(performance.now() - called) })
+            void timer.start()
+        })
         await new Promise(resolve => setTimeout(resolve, 1000))
         await timer.destroy()
         const refused = await new Timer({ type: 'audio-worklet' }).start().catch((error: Error) => error.message)
-        return { ticks, type: timer.options.type, refused }
+        return { ticks, startup, type: timer.options.type, refused }
     })
     expect(result.type).toBe('set-timeout')
     expect(result.ticks).toBeGreaterThan(35)
@@ -119,19 +124,31 @@ test('the default engine reports audio underruns', async ({ page }) => {
         await wait(300)
         await context.resume()
         await wait(2300)
+        // Rendering is bursty, so the smallest gap between the clocks is the true one.
+        const clockGap = async () => {
+            let gap = Infinity
+            for (let i = 0; i < 100; i++) {
+                gap = Math.min(gap, performance.now() - context.currentTime * 1000)
+                await wait(4)
+            }
+            return gap
+        }
+        const before = await clockGap()
         const resumed = timer.metrics
         stall.port.postMessage(400)
         await wait(2500)
+        const lost = await clockGap() - before
         const stalled = timer.metrics
         await timer.destroy()
         await context.close()
-        return { healthy, resumed, stalled }
+        return { healthy, resumed, stalled, lost }
     })
     expect(errors).toEqual([])
     expect(result.healthy.renderJitterMs).toBeGreaterThan(0)
     expect(result.resumed.underruns).toBe(result.healthy.underruns)
-    expect(result.stalled.underruns).toBeGreaterThan(result.resumed.underruns)
-    expect(result.stalled.lostTimeMs).toBeGreaterThan(100)
+    // A real device loses the stalled audio. CI's simulated one catches up and loses nothing.
+    expect(Math.abs(result.stalled.lostTimeMs - result.resumed.lostTimeMs - result.lost)).toBeLessThan(40)
+    if (result.lost > 50) expect(result.stalled.underruns).toBeGreaterThan(result.resumed.underruns)
 })
 
 test('Transport accounts for every note lost to a stall', async ({ page }) => {
