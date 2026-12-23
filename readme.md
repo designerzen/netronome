@@ -89,7 +89,7 @@ Peer estimates include offset, round trip and jitter in milliseconds, drift in p
 
 Run `pnpm dev` and choose **Timing lab** in the navigation. Choose BPM, pulses per quarter, duration and a repeatable amount of main-thread load. The lab runs six timers together. It reports callback arrival jitter, drift relative to the first callback, sequence gaps and repetitions. Inspect the distribution and the latest 32 arrival times, or export the raw samples and summary as JSON. Callback delivery includes browser scheduling delays. For audio-grid precision use the deterministic processor tests.
 
-Run `pnpm type-check`, `pnpm exec vitest run` and `pnpm build`. Install Chromium with `pnpm exec playwright install chromium` and run `pnpm test:e2e --project=chromium` to exercise the built demo and package. CI runs these checks and `pnpm lint` before deployment. The package tests also run in Firefox and WebKit.
+Run `pnpm type-check`, `pnpm exec vitest run` and `pnpm build`. Install Chromium with `pnpm exec playwright install chromium` and run `pnpm test:e2e --project=chromium` to exercise the built demo and package. CI runs these checks and `pnpm lint` before deployment. The separate **Browser tests** workflow runs the package tests in Firefox and WebKit.
 
 ## Demo and development
 

@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test'
 
 const baseURL = 'http://127.0.0.1:4189/netronome/'
 // The published package runs in every engine. The demo suites measure timing in Chromium.
-const packageTests = /package\.spec\.ts/
+const packageTests = /(package|audio-start)\.spec\.ts/
 export default defineConfig({
     testDir: './tests/e2e',
     // Parallel tests compete for the CPU and distort each other's timing.
@@ -12,7 +12,7 @@ export default defineConfig({
     reporter: process.env.CI ? [['list'], ['github']] : 'list',
     use: { baseURL },
     projects: [
-        { name: 'chromium', use: { browserName: 'chromium' } },
+        { name: 'chromium', testIgnore: /audio-start\.spec\.ts/, use: { browserName: 'chromium' } },
         { name: 'firefox', testMatch: packageTests, use: { browserName: 'firefox' } },
         { name: 'webkit', testMatch: packageTests, use: { browserName: 'webkit' } },
     ],

@@ -62,32 +62,6 @@ jobs:
         with:
           path: './dist-demo'
 
-  # Kept apart from build so a runner without audio hardware cannot block a deployment.
-  browsers:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: [firefox, webkit]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: '.nvmrc'
-          cache: 'pnpm'
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run build
-      - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
-      # Firefox never starts an audio context on a machine without an output device.
-      - name: Create a silent audio device
-        run: |
-          sudo apt-get install -y pulseaudio pulseaudio-utils
-          pulseaudio --start --exit-idle-time=-1
-          pactl load-module module-null-sink sink_name=silent
-          pactl set-default-sink silent
-      - run: pnpm run test:e2e --project=${{ matrix.browser }}
-
   deploy:
     if: github.event_name != 'pull_request'
     needs: build
