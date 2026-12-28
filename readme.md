@@ -61,7 +61,8 @@ transport.setTempo(140, { at: 'next-bar' })
 - `schedule` accepts whole through 64th notes (`1n` to `64n`) when representable at the configured PPQ. Bar and beat are zero-based. Position is in quarter notes. The time signature denominator defines a beat.
 - `setTempo` and `setSwing` affect the next unscheduled pulse by default. Pass `{ at: 'next-bar' }` to queue a change. `setPPQ` takes effect at a bar boundary while playing. Swing from 0 to 1 delays the offbeat eighth by that fraction of an eighth and keeps each quarter the same length.
 - Use `audioTime` in seconds for Web Audio playback. The scheduling callback runs early. `onBeat` is for UI updates and coalesces missed notifications. A stall beyond the lookahead skips unscheduled notes rather than playing them late. `onDropped(({ notes, from, to }) => ...)` reports how many and which span, in quarter notes. Increase lookahead if it fires.
-- `stop()` stops dispatch. Already scheduled audio belongs to the caller. A new start begins at bar zero. Supply `context` to share an AudioContext. Only internally created contexts are closed by `destroy()`.
+- During a scheduling callback, new subscriptions begin on the next eligible pulse. Unsubscribing takes effect immediately. After a stall, `onDropped` runs before scheduling resumes.
+- `stop()` stops dispatch immediately, even inside a callback. Already scheduled audio belongs to the caller. A new start begins at bar zero. Supply `context` to share an AudioContext. Only internally created contexts are closed by `destroy()`.
 
 ## Clock and transport contracts
 

@@ -45,7 +45,7 @@ export class Transport {
     private readonly barLength: number
     private settings: Required<Edit>
     private pending?: { position: number; edit: Edit }
-    private listeners = new Set<{ length: number; callback: (event: TransportEvent) => void }>()
+    private listeners: { length: number; callback: (event: TransportEvent) => void; active: boolean }[] = []
     private observers = new Set<(event: TransportEvent) => void>()
     private dropObservers = new Set<(drop: TransportDrop) => void>()
     private notifications: TransportEvent[] = []
@@ -77,9 +77,14 @@ export class Transport {
         const length = 4 / Number.parseInt(note, 10)
         if (!/^(1|2|4|8|16|32|64)n$/.test(note) || !Number.isInteger(length * this.settings.ppq)
             || !Number.isInteger(length * (this.pending?.edit.ppq ?? this.settings.ppq))) throw new RangeError('Unsupported note for this PPQ')
-        const listener = { length, callback }
-        this.listeners.add(listener)
-        return () => { this.listeners.delete(listener) }
+        // Keep the current pulse's list stable without copying it on every tick.
+        const listener = { length, callback, active: true }
+        this.listeners = [...this.listeners, listener]
+        return () => {
+            if (!listener.active) return
+            listener.active = false
+            this.listeners = this.listeners.filter(item => item !== listener)
+        }
     }
 
     /** Best-effort UI updates at playback time, separate from scheduling callbacks. */
@@ -125,10 +130,10 @@ export class Transport {
     }
 
     private pump() {
+        const generation = this.generation
         const now = this.context.currentTime
         const end = now + this.lookaheadMs / 1000
         let from: number | undefined
-        let to: number | undefined
         while (this.timer !== undefined && this.time <= end + 1e-9) {
             if (this.pending && this.position >= this.pending.position - 1e-8) {
                 Object.assign(this.settings, this.pending.edit)
@@ -161,26 +166,44 @@ export class Transport {
                 from ??= position
                 continue
             }
-            if (from !== undefined) to ??= position
+            const listeners = this.listeners
+            // Account for the skipped span before any on-time callback can unsubscribe.
+            if (from !== undefined) {
+                this.reportDrop(from, position)
+                if (generation !== this.generation) return
+                from = undefined
+            }
             const event = { audioTime, bar, beat, position, bpm, ppq }
             if (this.observers.size && tick % (this.beatLength * ppq) === 0) this.notifications.push(event)
-            for (const { length, callback } of this.listeners) {
-                if (tick % (length * ppq) === 0) callback(event)
+            for (const { length, callback, active } of listeners) {
+                if (!active || tick % (length * ppq) !== 0) continue
+                callback(event)
+                if (generation !== this.generation) return
             }
         }
-        if (from !== undefined) this.reportDrop(from, to ?? this.position)
+        if (from !== undefined) {
+            this.reportDrop(from, this.position)
+            if (generation !== this.generation) return
+        }
         // Coalesce stale visual notifications after a stall.
         let latest: TransportEvent | undefined
         while (this.notifications.length && this.notifications[0].audioTime <= now + 1e-9)
             latest = this.notifications.shift()
-        if (latest) for (const callback of this.observers) callback(latest)
+        if (latest) for (const callback of [...this.observers]) {
+            if (this.observers.has(callback)) callback(latest)
+            if (generation !== this.generation) return
+        }
     }
 
     private reportDrop(from: number, to: number) {
         let notes = 0
         for (const { length } of this.listeners)
             notes += Math.ceil(to / length - 1e-8) - Math.ceil(from / length - 1e-8)
-        if (notes) for (const callback of this.dropObservers) callback({ notes, from, to })
+        const generation = this.generation
+        if (notes) for (const callback of [...this.dropObservers]) {
+            if (this.dropObservers.has(callback)) callback({ notes, from, to })
+            if (generation !== this.generation) return
+        }
     }
 
     stop() {
@@ -193,7 +216,7 @@ export class Transport {
 
     async destroy() {
         this.stop()
-        this.listeners.clear()
+        this.listeners = []
         this.observers.clear()
         this.dropObservers.clear()
         if (this.ownsContext && this.context.state !== 'closed') await this.context.close()

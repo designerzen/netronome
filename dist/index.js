@@ -2408,7 +2408,7 @@ function check(edit) {
 /** Schedules ahead on the audio clock. Already dispatched events are immutable. */
 var Transport = class {
 	constructor(options = {}) {
-		this.listeners = /* @__PURE__ */ new Set();
+		this.listeners = [];
 		this.observers = /* @__PURE__ */ new Set();
 		this.dropObservers = /* @__PURE__ */ new Set();
 		this.notifications = [];
@@ -2446,11 +2446,14 @@ var Transport = class {
 		if (!/^(1|2|4|8|16|32|64)n$/.test(note) || !Number.isInteger(length * this.settings.ppq) || !Number.isInteger(length * (this.pending?.edit.ppq ?? this.settings.ppq))) throw new RangeError("Unsupported note for this PPQ");
 		const listener = {
 			length,
-			callback
+			callback,
+			active: true
 		};
-		this.listeners.add(listener);
+		this.listeners = [...this.listeners, listener];
 		return () => {
-			this.listeners.delete(listener);
+			if (!listener.active) return;
+			listener.active = false;
+			this.listeners = this.listeners.filter((item) => item !== listener);
 		};
 	}
 	/** Best-effort UI updates at playback time, separate from scheduling callbacks. */
@@ -2505,10 +2508,10 @@ var Transport = class {
 		this.pump();
 	}
 	pump() {
+		const generation = this.generation;
 		const now = this.context.currentTime;
 		const end = now + this.lookaheadMs / 1e3;
 		let from;
-		let to;
 		while (this.timer !== void 0 && this.time <= end + 1e-9) {
 			if (this.pending && this.position >= this.pending.position - 1e-8) {
 				Object.assign(this.settings, this.pending.edit);
@@ -2536,7 +2539,12 @@ var Transport = class {
 				from ?? (from = position);
 				continue;
 			}
-			if (from !== void 0) to ?? (to = position);
+			const listeners = this.listeners;
+			if (from !== void 0) {
+				this.reportDrop(from, position);
+				if (generation !== this.generation) return;
+				from = void 0;
+			}
 			const event = {
 				audioTime,
 				bar,
@@ -2546,21 +2554,35 @@ var Transport = class {
 				ppq
 			};
 			if (this.observers.size && tick % (this.beatLength * ppq) === 0) this.notifications.push(event);
-			for (const { length, callback } of this.listeners) if (tick % (length * ppq) === 0) callback(event);
+			for (const { length, callback, active } of listeners) {
+				if (!active || tick % (length * ppq) !== 0) continue;
+				callback(event);
+				if (generation !== this.generation) return;
+			}
 		}
-		if (from !== void 0) this.reportDrop(from, to ?? this.position);
+		if (from !== void 0) {
+			this.reportDrop(from, this.position);
+			if (generation !== this.generation) return;
+		}
 		let latest;
 		while (this.notifications.length && this.notifications[0].audioTime <= now + 1e-9) latest = this.notifications.shift();
-		if (latest) for (const callback of this.observers) callback(latest);
+		if (latest) for (const callback of [...this.observers]) {
+			if (this.observers.has(callback)) callback(latest);
+			if (generation !== this.generation) return;
+		}
 	}
 	reportDrop(from, to) {
 		let notes = 0;
 		for (const { length } of this.listeners) notes += Math.ceil(to / length - 1e-8) - Math.ceil(from / length - 1e-8);
-		if (notes) for (const callback of this.dropObservers) callback({
-			notes,
-			from,
-			to
-		});
+		const generation = this.generation;
+		if (notes) for (const callback of [...this.dropObservers]) {
+			if (this.dropObservers.has(callback)) callback({
+				notes,
+				from,
+				to
+			});
+			if (generation !== this.generation) return;
+		}
 	}
 	stop() {
 		this.generation++;
@@ -2571,7 +2593,7 @@ var Transport = class {
 	}
 	async destroy() {
 		this.stop();
-		this.listeners.clear();
+		this.listeners = [];
 		this.observers.clear();
 		this.dropObservers.clear();
 		if (this.ownsContext && this.context.state !== "closed") await this.context.close();

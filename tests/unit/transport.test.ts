@@ -73,6 +73,74 @@ describe('audio scheduling', () => {
         expect(dropped).toHaveBeenCalledTimes(1)
         await transport.destroy()
     })
+    it('counts missed notes before recovery callbacks change subscriptions', async () => {
+        vi.useFakeTimers()
+        const context = { currentTime: 0, state: 'running' } as AudioContext
+        const transport = new Transport({ context, ppq: 96 })
+        const dropped = vi.fn()
+        transport.onDropped(dropped)
+        const remove = transport.schedule('8n', ({ position }) => {
+            if (position > 0) remove()
+        })
+        await transport.start()
+        Object.assign(context, { currentTime: 2 })
+        vi.advanceTimersByTime(25)
+        expect(dropped).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ notes: 7 }))
+        await transport.destroy()
+    })
+    it('applies new subscriptions from the next pulse and removals immediately', async () => {
+        vi.useFakeTimers()
+        const context = { currentTime: 0, state: 'running' } as AudioContext
+        const transport = new Transport({ context, ppq: 96 })
+        const added = vi.fn()
+        const removed = vi.fn()
+        transport.schedule('64n', ({ position }) => {
+            if (position === 0) {
+                remove()
+                transport.schedule('64n', added)
+            }
+        })
+        const remove = transport.schedule('64n', removed)
+        await transport.start()
+        expect(added).not.toHaveBeenCalled()
+        Object.assign(context, { currentTime: .05 })
+        vi.advanceTimersByTime(25)
+        expect(added).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ position: 1 / 16 }))
+        expect(removed).not.toHaveBeenCalled()
+        await transport.destroy()
+    })
+    it('stops dispatch immediately even when a callback restarts playback', async () => {
+        vi.useFakeTimers()
+        const context = { currentTime: 0, state: 'running' } as AudioContext
+        const transport = new Transport({ context })
+        const played = vi.fn()
+        const remove = transport.schedule('4n', () => {
+            remove()
+            transport.stop()
+            void transport.start()
+        })
+        transport.schedule('4n', played)
+        await transport.start()
+        expect(played).toHaveBeenCalledTimes(1)
+        await transport.destroy()
+    })
+    it.each(['onBeat', 'onDropped'] as const)('honours stop inside %s', async method => {
+        vi.useFakeTimers()
+        const context = { currentTime: 0, state: 'running' } as AudioContext
+        const transport = new Transport({ context })
+        const later = vi.fn()
+        const stop = vi.fn(() => transport.stop())
+        transport[method](stop)
+        transport[method](later)
+        transport.schedule('4n', () => {})
+        await transport.start()
+        Object.assign(context, { currentTime: 2 })
+        vi.advanceTimersByTime(25)
+        expect(stop).toHaveBeenCalledTimes(1)
+        expect(later).not.toHaveBeenCalled()
+        expect(vi.getTimerCount()).toBe(0)
+        await transport.destroy()
+    })
     it('rejects invalid grids', () => {
         expect(() => new Transport({ bpm: 0 })).toThrow()
         expect(() => new Transport({ ppq: 1, timeSignature: [6, 8] })).toThrow()
