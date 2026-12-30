@@ -1,1 +1,1 @@
-{"version":3,"file":"timing.setinterval.worker.js","names":["installTimingDriver"],"sources":["../../src/workers/timing.setinterval.worker.ts"],"sourcesContent":["import { installTimingDriver } from './timing-driver'\n\ninstallTimingDriver('interval')\n"],"mappings":"Y,2BAEAA,EAAoB"}
+{"version":3,"file":"timing.setinterval.worker.js","names":["installTimingDriver"],"sources":["../../src/workers/timing.setinterval.worker.ts"],"sourcesContent":["import { installTimingDriver } from './timing-driver'\r\n\r\ninstallTimingDriver('interval')\r\n"],"mappings":"Y,2BAEAA,EAAoB"}

@@ -1,1 +1,1 @@
-{"version":3,"file":"timing.rolling.worker.js","names":["installTimingDriver"],"sources":["../../src/workers/timing.rolling.worker.ts"],"sourcesContent":["import { installTimingDriver } from './timing-driver'\n\ninstallTimingDriver('rolling')\n"],"mappings":"Y,2BAEAA,EAAoB"}
+{"version":3,"file":"timing.rolling.worker.js","names":["installTimingDriver"],"sources":["../../src/workers/timing.rolling.worker.ts"],"sourcesContent":["import { installTimingDriver } from './timing-driver'\r\n\r\ninstallTimingDriver('rolling')\r\n"],"mappings":"Y,2BAEAA,EAAoB"}

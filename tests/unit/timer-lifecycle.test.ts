@@ -42,6 +42,18 @@ describe('engine selection', () => {
         expect(FakeWorker.all).toHaveLength(0)
         expect(timer.isRunning).toBe(true)
     })
+    it('keeps an externally clocked timer running when the engine confirms an earlier stop late', async () => {
+        const callback = vi.fn()
+        const timer = new Timer({ bpm: 120, type: TIMER_TYPE_SET_INTERVAL })
+        await timer.start(callback)
+        await timer.stop()
+        timer.bypass(true)
+        await timer.start()
+        FakeWorker.all[0].onmessage?.({ data: { event: 'stopping' } })
+        timer.externalTrigger()
+        expect(timer.isRunning).toBe(true)
+        expect(callback).toHaveBeenCalledOnce()
+    })
 })
 
 describe('shared grid', () => {

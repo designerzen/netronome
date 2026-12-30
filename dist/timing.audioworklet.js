@@ -1,7 +1,7 @@
 import { n as timing_base_default, r as pulse_grid_default, t as loadModule } from "./load-module.js";
 import { c as CMD_STOP, h as EVENT_TICK, i as _classPrivateFieldInitSpec, l as CMD_TERMINATE, n as _classPrivateFieldGet2, s as CMD_START, t as _classPrivateFieldSet2 } from "./classPrivateFieldSet2.js";
 // src/worklets/timing.audioworklet-processor.js?raw
-var timing_audioworklet_processor_default = "registerProcessor('timing-processor', TimingProcessor)\n";
+var timing_audioworklet_processor_default = "registerProcessor('timing-processor', TimingProcessor)\r\n";
 // src/worklets/timing.audioworklet.ts
 var processorURL = null;
 var getProcessorURL = () => {

@@ -1,1 +1,1 @@
-{"version":3,"file":"timing.settimeout.worker.js","names":["installTimingDriver"],"sources":["../../src/workers/timing.settimeout.worker.ts"],"sourcesContent":["import { installTimingDriver } from './timing-driver'\n\ninstallTimingDriver('timeout')\n"],"mappings":"Y,2BAEAA,EAAoB"}
+{"version":3,"file":"timing.settimeout.worker.js","names":["installTimingDriver"],"sources":["../../src/workers/timing.settimeout.worker.ts"],"sourcesContent":["import { installTimingDriver } from './timing-driver'\r\n\r\ninstallTimingDriver('timeout')\r\n"],"mappings":"Y,2BAEAA,EAAoB"}

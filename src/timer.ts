@@ -5,7 +5,7 @@
  */
 import {
     CMD_START, CMD_STOP, CMD_UPDATE,
-    EVENT_CORRECTED, EVENT_READY, EVENT_STARTING, EVENT_STOPPING, EVENT_TICK
+    EVENT_CORRECTED, EVENT_READY, EVENT_STARTING, EVENT_TICK
 } from './timer-event-types'
 
 import { tapTempoQuick } from './tap-tempo'
@@ -1086,18 +1086,12 @@ export default class Timer {
     disconnectWorker(worker: TimingHandler, setStopped: boolean = true): void {
         if (!worker) return
         this.#grid?.timers.delete(this);
-        (worker as any).onmessage = (e: MessageEvent<any>) => {
-            const data = e.data as Record<string, unknown>
-            switch (data.event) {
-                // Clean up
-                case EVENT_STOPPING:
-                    // destroy contexts and unsubscribe from events
-                    if (setStopped) {
-                        this.#running = false
-                    }
-                    break
-            }
+        // Stopped from now, not from the worker's reply: that can arrive after an external
+        // clock has started the timer again, and would silently stop it.
+        if (setStopped) {
+            this.#running = false
         }
+        (worker as any).onmessage = null;
 
         (worker as any).postMessage({
             command: CMD_STOP,
